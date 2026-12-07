@@ -159,6 +159,23 @@
     .err-full { min-height: 100vh; display: flex; align-items: center; justify-content: center; text-align: center; padding: 2rem; }
 
     @media (max-width: 700px) { .sidebar { display: none; } .hide-sm { display: none; } }
+
+    body { font-optical-sizing: auto; }
+    .brand-name, .pane-title { letter-spacing: -0.02em; }
+    th, .badge { letter-spacing: 0.03em; }
+    .btn-icon:active { transform: scale(0.97); transition: transform 100ms ease-out; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 120ms !important; transform: none !important; }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .topbar, .sidebar, .dropzone, .grid-card, #tableWrap, .progress-bar-toast {
+        backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+        background: #181b23 !important;
+      }
+    }
+    @media (prefers-contrast: more) {
+      :root { --border: rgba(255, 255, 255, 0.35); --border-active: rgba(255, 255, 255, 0.65); }
+    }
   </style>
 </head>
 <body>

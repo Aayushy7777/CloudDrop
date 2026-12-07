@@ -313,6 +313,38 @@
 
     @media (max-width: 900px) { .drawer { position: fixed; right: 0; top: 60px; bottom: 0; z-index: 45; } }
     @media (max-width: 700px) { .sidebar { display: none; } .hide-sm { display: none; } }
+
+    /* Apple Design: Optical typography, instant press, spatial origins, a11y */
+    body { font-optical-sizing: auto; }
+    .brand-name, .breadcrumbs { letter-spacing: -0.02em; }
+    th, .badge { letter-spacing: 0.03em; }
+    .btn-icon:active, .nav-item:active, .drop-item:active { transform: scale(0.97); transition: transform 100ms ease-out; }
+    .drawer { will-change: transform; touch-action: pan-y; }
+    .drawer-head { cursor: grab; user-select: none; }
+    .drawer-head:active { cursor: grabbing; }
+    .new-dropdown { transform-origin: top center; animation: menuMaterialize 180ms var(--ease); }
+    .modal { animation: modalMaterialize 220ms var(--ease); }
+    @keyframes menuMaterialize {
+      from { opacity: 0; transform: scale(0.95) translateY(-4px); filter: blur(4px); }
+      to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+    }
+    @keyframes modalMaterialize {
+      from { opacity: 0; transform: scale(0.96); filter: blur(6px); }
+      to { opacity: 1; transform: scale(1); filter: blur(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 120ms !important; transform: none !important; }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .topbar, .sidebar, .drawer, .login-card, .modal, .new-dropdown, .grid-card, #tableWrap, #allSharesWrap, .toast, .progress-bar-toast {
+        backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+        background: #181b23 !important;
+      }
+    }
+    @media (prefers-contrast: more) {
+      :root { --border: rgba(255, 255, 255, 0.35); --border-active: rgba(255, 255, 255, 0.65); }
+    }
   </style>
 </head>
 <body>
@@ -971,7 +1003,7 @@
 
       const spBox = document.getElementById('drawerSPBox');
       spBox.classList.add('hidden');
-      shareDrawer.classList.remove('hidden');
+      animateDrawerTo(0);
 
       if (spConfigured) {
         fetch(`/api/sharepoint/redirect?path=${encodeURIComponent(folderPath)}`)
@@ -987,7 +1019,102 @@
       }
       await loadDrawerLinks();
     }
-    document.getElementById('closeDrawerBtn').addEventListener('click', () => shareDrawer.classList.add('hidden'));
+
+    // Apple Design: Interruptible critically-damped spring + 1:1 Pointer drag & momentum projection
+    let drawerX = 360;
+    let drawerVel = 0;
+    let drawerTarget = 360;
+    let drawerRAF = null;
+    let lastSpringTs = 0;
+
+    function projectMomentum(v, decel = 0.992) {
+      return (v / 1000) * decel / (1 - decel);
+    }
+    function rubberband(overshoot, dim, c = 0.55) {
+      return (overshoot * dim * c) / (dim + c * Math.abs(overshoot));
+    }
+
+    function stepDrawerSpring(ts) {
+      if (!lastSpringTs) lastSpringTs = ts;
+      const dt = Math.min(0.032, (ts - lastSpringTs) / 1000);
+      lastSpringTs = ts;
+
+      // Critically damped spring (stiffness 320, damping 2*sqrt(320) ≈ 35.8)
+      const k = 320, d = 35.8;
+      const force = -k * (drawerX - drawerTarget) - d * drawerVel;
+      drawerVel += force * dt;
+      drawerX += drawerVel * dt;
+      shareDrawer.style.transform = `translate3d(${drawerX.toFixed(2)}px, 0, 0)`;
+
+      if (Math.abs(drawerX - drawerTarget) < 0.4 && Math.abs(drawerVel) < 2) {
+        drawerX = drawerTarget;
+        drawerVel = 0;
+        shareDrawer.style.transform = drawerTarget === 0 ? 'translate3d(0, 0, 0)' : '';
+        if (drawerTarget > 0) shareDrawer.classList.add('hidden');
+        drawerRAF = null;
+        lastSpringTs = 0;
+        return;
+      }
+      drawerRAF = requestAnimationFrame(stepDrawerSpring);
+    }
+
+    function animateDrawerTo(target, initialVel = drawerVel) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        drawerX = target; drawerVel = 0; drawerTarget = target;
+        if (target === 0) { shareDrawer.classList.remove('hidden'); shareDrawer.style.transform = 'none'; }
+        else { shareDrawer.classList.add('hidden'); }
+        return;
+      }
+      if (target === 0 && shareDrawer.classList.contains('hidden')) {
+        drawerX = shareDrawer.offsetWidth || 360;
+        shareDrawer.classList.remove('hidden');
+        shareDrawer.style.transform = `translate3d(${drawerX}px, 0, 0)`;
+      }
+      drawerTarget = target;
+      drawerVel = initialVel;
+      lastSpringTs = 0;
+      if (!drawerRAF) drawerRAF = requestAnimationFrame(stepDrawerSpring);
+    }
+
+    (() => {
+      const head = shareDrawer.querySelector('.drawer-head');
+      let dragging = false, startX = 0, grabOffset = 0, history = [];
+      head.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        dragging = true;
+        if (drawerRAF) { cancelAnimationFrame(drawerRAF); drawerRAF = null; }
+        head.setPointerCapture(e.pointerId);
+        startX = e.clientX;
+        grabOffset = drawerX;
+        history = [{ x: e.clientX, t: performance.now() }];
+      });
+      head.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const raw = grabOffset + (e.clientX - startX);
+        drawerX = raw < 0 ? -rubberband(-raw, 360) : raw;
+        shareDrawer.style.transform = `translate3d(${drawerX.toFixed(2)}px, 0, 0)`;
+        const now = performance.now();
+        history.push({ x: e.clientX, t: now });
+        if (history.length > 5) history.shift();
+      });
+      const finish = () => {
+        if (!dragging) return;
+        dragging = false;
+        let vel = 0;
+        if (history.length >= 2) {
+          const first = history[0], last = history[history.length - 1];
+          const dt = (last.t - first.t) / 1000;
+          if (dt > 0) vel = (last.x - first.x) / dt;
+        }
+        const projected = drawerX + projectMomentum(vel);
+        const w = shareDrawer.offsetWidth || 360;
+        animateDrawerTo(projected > w * 0.4 ? w : 0, vel);
+      };
+      head.addEventListener('pointerup', finish);
+      head.addEventListener('pointercancel', finish);
+    })();
+
+    document.getElementById('closeDrawerBtn').addEventListener('click', () => animateDrawerTo(shareDrawer.offsetWidth || 360));
     document.getElementById('drawerSPCopyBtn').addEventListener('click', () => {
       if (drawerSPDirectURL) copyText(drawerSPDirectURL);
     });
