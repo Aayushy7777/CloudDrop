@@ -255,15 +255,34 @@
     .drawer-body { padding: 1.15rem; }
 
     .perm-option {
-      display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.62rem 0.75rem;
-      border: 1px solid var(--border); border-radius: 10px; cursor: pointer; margin-bottom: 0.45rem;
-      background: rgba(255, 255, 255, 0.03);
+      display: flex; gap: 0.65rem; align-items: flex-start; padding: 0.65rem 0.78rem;
+      border: 1px solid var(--border); border-radius: 12px; cursor: pointer; margin-bottom: 0.45rem;
+      background: rgba(255, 255, 255, 0.035);
       transition: all 0.18s var(--ease);
     }
     .perm-option:has(input:checked) { border-color: rgba(196, 181, 253, 0.45); background: rgba(22, 108, 136, 0.22); }
-    .perm-option input { margin-top: 0.2rem; accent-color: var(--lilac); }
-    .perm-title { font-size: 0.83rem; font-weight: 600; }
+    .perm-option input[type="radio"] { width: auto !important; flex-shrink: 0; margin-top: 0.2rem; accent-color: var(--lilac); }
+    .perm-title { font-size: 0.83rem; font-weight: 600; color: var(--text); }
     .perm-desc { font-size: 0.74rem; color: var(--muted); margin-top: 0.12rem; }
+
+    /* Sleek Liquid Glass Segmented Control */
+    .glass-seg {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      padding: 4px; border-radius: 12px;
+      background: rgba(12, 14, 20, 0.55); border: 1px solid var(--border);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+    }
+    .glass-seg-btn {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 0.46rem 0.4rem; border-radius: 9px; font-size: 0.78rem; font-weight: 600;
+      cursor: pointer; transition: all 0.18s var(--ease);
+    }
+    .glass-seg-btn:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+    .glass-seg-btn.active {
+      background: rgba(255, 255, 255, 0.12); color: #fff;
+      border-color: rgba(255, 255, 255, 0.18); box-shadow: var(--specular);
+    }
+    .glass-seg-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
     .link-card {
       border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem;
@@ -568,12 +587,13 @@
 
           <form id="createShareForm">
             <div class="field">
-              <label for="shareStorageSelect">Where client uploads go</label>
-              <select id="shareStorageSelect" style="width:100%;padding:0.55rem 0.75rem;border:1px solid var(--border);border-radius:8px;font-size:0.86rem;background:var(--bg-elevated);color:var(--text);">
-                <option value="local">Local Drive only</option>
-                <option value="sharepoint">SharePoint only</option>
-                <option value="both">Both (create Local + SharePoint links)</option>
-              </select>
+              <label>Where client uploads go</label>
+              <div id="shareStorageSeg" class="glass-seg" role="radiogroup">
+                <button type="button" class="glass-seg-btn active" data-val="local">Local</button>
+                <button type="button" class="glass-seg-btn" data-val="sharepoint">SharePoint</button>
+                <button type="button" class="glass-seg-btn" data-val="both">Both</button>
+              </div>
+              <input type="hidden" id="shareStorageSelect" value="local">
             </div>
             <div class="field">
               <label for="shareLabel">Link Name (optional)</label>
@@ -1120,9 +1140,13 @@
       document.getElementById('drawerStorageLabel').textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'Local';
       document.getElementById('shareLabel').value = '';
       const sel = document.getElementById('shareStorageSelect');
-      sel.value = spConfigured ? activeStorage : 'local';
-      sel.querySelector('option[value="sharepoint"]').disabled = !spConfigured;
-      sel.querySelector('option[value="both"]').disabled = !spConfigured;
+      const initialVal = spConfigured ? activeStorage : 'local';
+      sel.value = initialVal;
+      document.querySelectorAll('#shareStorageSeg .glass-seg-btn').forEach(btn => {
+        const v = btn.dataset.val;
+        btn.disabled = !spConfigured && (v === 'sharepoint' || v === 'both');
+        btn.classList.toggle('active', v === initialVal);
+      });
 
       const spBox = document.getElementById('drawerSPBox');
       spBox.classList.add('hidden');
@@ -1142,6 +1166,14 @@
       }
       await loadDrawerLinks();
     }
+
+    document.querySelectorAll('#shareStorageSeg .glass-seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        document.getElementById('shareStorageSelect').value = btn.dataset.val;
+        document.querySelectorAll('#shareStorageSeg .glass-seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      });
+    });
 
     // Apple Design: Interruptible critically-damped spring + 1:1 Pointer drag & momentum projection
     let drawerX = 360;
