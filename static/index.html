@@ -6,196 +6,248 @@
   <title>CloudDrop — Personal</title>
   <style>
     :root {
-      --bg-main: #1b1d22;
-      --bg-side: #17191e;
-      --bg-elevated: #23262e;
-      --bg-hover: #272b35;
-      --border: #2c303a;
-      --border-active: #474e5e;
-      --text: #f1f5f9;
-      --muted: #9ca3af;
+      --bg-main: #0c0e14;
+      --glass-side: rgba(22, 25, 34, 0.66);
+      --glass-elevated: rgba(32, 36, 48, 0.68);
+      --glass-hover: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.1);
+      --border-active: rgba(255, 255, 255, 0.22);
+      --specular: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      --text: #f5f7fa;
+      --muted: #9aa4b2;
       --lilac: #c4b5fd;
-      --teal: #165a72;
-      --teal-hover: #1c6e8b;
+      --teal: rgba(22, 108, 136, 0.85);
+      --teal-hover: rgba(28, 130, 163, 0.95);
       --danger: #f87171;
-      --danger-bg: rgba(248, 113, 113, 0.12);
+      --danger-bg: rgba(248, 113, 113, 0.14);
       --success: #34d399;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(60% 50% at 12% 8%, rgba(124, 58, 237, 0.18), transparent 70%),
+        radial-gradient(55% 55% at 88% 92%, rgba(20, 120, 150, 0.2), transparent 70%),
+        var(--bg-main);
       color: var(--text);
       height: 100vh;
       overflow: hidden;
+      -webkit-font-smoothing: antialiased;
     }
     .hidden { display: none !important; }
 
-    /* ── Login ── */
+    /* Login */
     .login-wrap {
       min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      background: radial-gradient(circle at top left, #252038 0%, #17191e 55%, #12202a 100%);
       padding: 1.5rem;
     }
     .login-card {
-      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 14px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45); width: 100%; max-width: 390px; padding: 2.2rem 2rem;
+      background: var(--glass-elevated);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: var(--specular), 0 24px 50px rgba(0, 0, 0, 0.5);
+      width: 100%; max-width: 390px; padding: 2.25rem 2rem;
     }
     .brand-row { display: flex; align-items: center; gap: 0.65rem; }
-    .brand-name { font-size: 1.25rem; font-weight: 700; color: var(--lilac); letter-spacing: -0.01em; }
-    .field { margin-bottom: 1rem; }
-    .field label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 0.35rem; }
-    .field input {
-      width: 100%; padding: 0.62rem 0.85rem; border: 1px solid var(--border);
-      border-radius: 8px; font-size: 0.9rem; outline: none;
-      background: var(--bg-side); color: var(--text);
+    .brand-name { font-size: 1.25rem; font-weight: 700; color: var(--lilac); letter-spacing: -0.02em; }
+    .field { margin-bottom: 0.9rem; }
+    .field label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 0.32rem; }
+    .field input, .field select {
+      width: 100%; padding: 0.6rem 0.85rem; border: 1px solid var(--border);
+      border-radius: 10px; font-size: 0.88rem; outline: none;
+      background: rgba(12, 14, 20, 0.55); color: var(--text);
+      transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
     }
-    .field input:focus { border-color: var(--lilac); }
+    .field input:focus, .field select:focus {
+      border-color: rgba(196, 181, 253, 0.55);
+      box-shadow: 0 0 0 3px rgba(196, 181, 253, 0.14);
+    }
     .err-text { color: var(--danger); font-size: 0.84rem; margin-top: 0.7rem; min-height: 1.2em; }
 
-    /* ── Buttons ── */
+    /* Buttons */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
-      background: var(--teal); color: #fff; border: none; border-radius: 7px;
-      padding: 0.55rem 0.95rem; font-size: 0.86rem; font-weight: 600; cursor: pointer; text-decoration: none;
-      transition: background 0.15s;
+      background: var(--teal); color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 0.55rem 0.95rem; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-decoration: none;
+      box-shadow: var(--specular), 0 4px 12px rgba(0, 0, 0, 0.25);
+      transition: all 0.2s var(--ease);
     }
-    .btn:hover { background: var(--teal-hover); }
-    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
-    .btn-outline:hover { background: var(--bg-hover); }
-    .btn-sm { padding: 0.36rem 0.7rem; font-size: 0.78rem; }
+    .btn:hover { background: var(--teal-hover); transform: translateY(-0.5px); }
+    .btn:active { transform: scale(0.97); }
+    .btn-outline { background: rgba(255, 255, 255, 0.05); color: var(--text); border: 1px solid var(--border); box-shadow: none; }
+    .btn-outline:hover { background: rgba(255, 255, 255, 0.1); border-color: var(--border-active); }
+    .btn-sm { padding: 0.38rem 0.75rem; font-size: 0.78rem; border-radius: 8px; }
     .btn-icon {
-      width: 30px; height: 30px; padding: 0; border-radius: 6px;
-      background: transparent; color: var(--muted); border: none;
+      width: 32px; height: 32px; padding: 0; border-radius: 8px;
+      background: transparent; color: var(--muted); border: 1px solid transparent;
       display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      transition: all 0.18s var(--ease);
     }
-    .btn-icon:hover { background: var(--bg-hover); color: var(--text); }
-    .btn-icon.danger:hover { background: var(--danger-bg); color: var(--danger); }
+    .btn-icon:hover { background: var(--glass-hover); color: var(--text); border-color: var(--border); }
+    .btn-icon.danger:hover { background: var(--danger-bg); color: var(--danger); border-color: rgba(248,113,113,0.3); }
 
-    /* ── App Shell ── */
+    /* App Shell */
     .app-shell { display: flex; flex-direction: column; height: 100vh; }
     .topbar {
-      height: 58px; background: var(--bg-side); border-bottom: 1px solid var(--border);
+      height: 60px;
+      background: var(--glass-side);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between; padding: 0 1.25rem; gap: 1rem; flex-shrink: 0;
     }
     .search-pill {
       display: flex; align-items: center; flex: 1; max-width: 470px;
-      background: var(--bg-elevated); border: 1px solid var(--border);
-      border-radius: 999px; padding: 0.38rem 0.9rem; gap: 0.6rem;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border);
+      border-radius: 999px; padding: 0.42rem 0.95rem; gap: 0.6rem;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: all 0.2s var(--ease);
     }
-    .search-pill:focus-within { border-color: var(--border-active); }
-    .search-pill input {
-      flex: 1; background: transparent; border: none; outline: none;
-      color: var(--text); font-size: 0.86rem;
-    }
+    .search-pill:focus-within { background: rgba(255, 255, 255, 0.09); border-color: var(--border-active); }
+    .search-pill input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-size: 0.86rem; }
     .search-pill input::placeholder { color: var(--muted); }
-    .search-scope { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
-    .top-actions { display: flex; align-items: center; gap: 0.45rem; }
+    .search-scope { font-size: 0.76rem; color: var(--muted); white-space: nowrap; }
+    .top-actions { display: flex; align-items: center; gap: 0.5rem; }
     .avatar {
       width: 32px; height: 32px; border-radius: 50%;
-      background: linear-gradient(135deg, var(--teal), #6366f1);
+      background: linear-gradient(135deg, #1c6e8b, #7c3aed);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       color: #fff; font-weight: 700; font-size: 0.84rem;
-      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
     }
 
     .body-row { display: flex; flex: 1; min-height: 0; }
 
-    /* ── Sidebar ── */
+    /* Sidebar */
     .sidebar {
-      width: 224px; background: var(--bg-side); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; padding: 0.9rem 0.75rem; flex-shrink: 0;
+      width: 232px;
+      background: var(--glass-side);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 0.95rem 0.75rem; flex-shrink: 0;
     }
-    .new-wrap { position: relative; margin-bottom: 0.9rem; }
-    .new-btn { width: 100%; justify-content: center; padding: 0.56rem 0.9rem; font-size: 0.88rem; }
+    .new-wrap { position: relative; margin-bottom: 0.95rem; }
+    .new-btn { width: 100%; justify-content: center; padding: 0.58rem 0.9rem; font-size: 0.88rem; }
     .new-dropdown {
       position: absolute; top: calc(100% + 6px); left: 0; right: 0;
-      background: var(--bg-elevated); border: 1px solid var(--border-active);
-      border-radius: 9px; box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4); padding: 0.35rem; z-index: 30;
+      background: rgba(34, 38, 50, 0.86);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--border-active);
+      border-radius: 12px; box-shadow: var(--specular), 0 16px 32px rgba(0, 0, 0, 0.45);
+      padding: 0.35rem; z-index: 30;
     }
     .drop-item {
-      display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.52rem 0.7rem;
-      border: none; background: transparent; border-radius: 6px; font-size: 0.85rem;
-      color: var(--text); cursor: pointer; text-align: left;
+      display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.55rem 0.7rem;
+      border: none; background: transparent; border-radius: 8px; font-size: 0.85rem;
+      color: var(--text); cursor: pointer; text-align: left; transition: background 0.15s var(--ease);
     }
-    .drop-item:hover { background: var(--bg-hover); }
+    .drop-item:hover { background: var(--glass-hover); }
 
-    .nav-list { list-style: none; display: flex; flex-direction: column; gap: 0.25rem; flex: 1; }
+    .nav-list { list-style: none; display: flex; flex-direction: column; gap: 0.28rem; flex: 1; }
     .nav-item {
-      display: flex; align-items: center; gap: 0.7rem; padding: 0.56rem 0.8rem;
-      border-radius: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500;
+      display: flex; align-items: center; gap: 0.7rem; padding: 0.58rem 0.85rem;
+      border-radius: 10px; cursor: pointer; font-size: 0.88rem; font-weight: 500;
       color: #cbd5e1; border: 1px solid transparent;
+      transition: all 0.18s var(--ease);
     }
-    .nav-item:hover { background: var(--bg-hover); color: #fff; }
-    .nav-item.active { background: #222630; color: #fff; border-color: var(--border-active); }
-
-    .sidebar-foot {
-      padding: 0.5rem 0.4rem 0.2rem; font-size: 0.75rem; color: var(--muted); line-height: 1.5;
+    .nav-item:hover { background: var(--glass-hover); color: #fff; }
+    .nav-item.active {
+      background: rgba(255, 255, 255, 0.09); color: #fff;
+      border-color: var(--border-active); box-shadow: var(--specular);
     }
 
-    /* ── Main Pane ── */
-    .main-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-y: auto; padding: 1.15rem 1.5rem; position: relative; }
-    .pane-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
-    .breadcrumbs { display: flex; align-items: center; gap: 0.45rem; font-size: 1rem; font-weight: 600; }
-    .crumb { color: var(--muted); cursor: pointer; }
+    .sidebar-foot { padding: 0.5rem 0.4rem 0.2rem; font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+
+    /* Main Pane */
+    .main-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-y: auto; padding: 1.25rem 1.5rem; position: relative; }
+    .pane-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; gap: 0.75rem; flex-wrap: wrap; }
+    .breadcrumbs { display: flex; align-items: center; gap: 0.45rem; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
+    .crumb { color: var(--muted); cursor: pointer; transition: color 0.15s; }
     .crumb:hover { color: #fff; }
     .crumb-current { color: var(--text); }
-    .pane-tools { display: flex; align-items: center; gap: 0.35rem; }
+    .pane-tools { display: flex; align-items: center; gap: 0.45rem; }
 
-    /* ── Table ── */
+    /* Table */
+    #tableWrap, #allSharesWrap {
+      background: rgba(24, 27, 36, 0.52);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--specular);
+      overflow: hidden;
+    }
     table { width: 100%; border-collapse: collapse; }
     th {
-      text-align: left; padding: 0.65rem 0.6rem; font-size: 0.78rem; font-weight: 600;
+      text-align: left; padding: 0.7rem 0.75rem; font-size: 0.76rem; font-weight: 600;
       color: var(--muted); border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
     }
-    td { padding: 0.68rem 0.6rem; border-bottom: 1px solid var(--border); font-size: 0.88rem; vertical-align: middle; }
-    tbody tr:hover { background: var(--bg-hover); }
-    .chk-col { width: 34px; text-align: center; }
+    td { padding: 0.68rem 0.75rem; border-bottom: 1px solid rgba(255, 255, 255, 0.05); font-size: 0.88rem; vertical-align: middle; }
+    tbody tr { transition: background 0.15s var(--ease); }
+    tbody tr:hover { background: var(--glass-hover); }
+    .chk-col { width: 38px; text-align: center; }
     .chk {
-      width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #4b5563;
+      width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid rgba(255, 255, 255, 0.28);
       appearance: none; background: transparent; cursor: pointer; vertical-align: middle;
     }
-    .chk:checked { background: var(--teal); border-color: var(--teal); }
+    .chk:checked { background: var(--teal); border-color: var(--lilac); }
     .item-cell { display: flex; align-items: center; gap: 0.7rem; }
     .item-link { color: var(--text); text-decoration: none; cursor: pointer; font-weight: 500; }
     .item-link:hover { color: var(--lilac); }
     .actions-col { text-align: right; white-space: nowrap; }
-    .num-col { color: var(--muted); font-size: 0.84rem; }
+    .num-col { color: var(--muted); font-size: 0.83rem; font-variant-numeric: tabular-nums; }
+    .summary-foot { text-align: center; color: var(--muted); font-size: 0.78rem; padding: 0.85rem 0; background: rgba(255, 255, 255, 0.015); }
 
-    .summary-foot {
-      text-align: center; color: var(--muted); font-size: 0.8rem; padding: 1.1rem 0 0.5rem;
-    }
-
-    /* ── Grid View ── */
-    .file-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 0.85rem; }
+    /* Grid View */
+    .file-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 0.9rem; }
     .grid-card {
-      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 10px;
-      padding: 0.9rem; display: flex; flex-direction: column; gap: 0.6rem;
+      background: var(--glass-elevated);
+      backdrop-filter: blur(18px) saturate(170%);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 0.95rem; display: flex; flex-direction: column; gap: 0.6rem;
+      box-shadow: var(--specular);
+      transition: all 0.2s var(--ease);
     }
-    .grid-card:hover { border-color: var(--border-active); }
-    .grid-thumb { height: 52px; border-radius: 7px; background: var(--bg-side); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .grid-card:hover { border-color: var(--border-active); transform: translateY(-2px); }
+    .grid-thumb { height: 54px; border-radius: 9px; background: rgba(12, 14, 20, 0.45); display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .grid-name { font-size: 0.86rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
     .grid-foot { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--muted); }
 
     .empty-state {
-      border: 1px dashed var(--border-active); border-radius: 12px;
+      background: rgba(24, 27, 36, 0.45);
+      backdrop-filter: blur(16px);
+      border: 1px dashed var(--border-active); border-radius: 14px;
       padding: 3rem 1.5rem; text-align: center; color: var(--muted); margin-top: 0.5rem;
     }
-
     .drag-overlay {
-      position: absolute; inset: 0.75rem; background: rgba(22, 90, 114, 0.25);
-      border: 2px dashed var(--lilac); border-radius: 12px;
+      position: absolute; inset: 0.75rem;
+      background: rgba(22, 108, 136, 0.22);
+      backdrop-filter: blur(12px);
+      border: 2px dashed var(--lilac); border-radius: 16px;
       display: flex; align-items: center; justify-content: center;
       z-index: 40; pointer-events: none; color: #fff; font-weight: 700; font-size: 1.05rem;
     }
 
-    /* ── Right Share Drawer ── */
+    /* Right Share Drawer */
     .drawer {
-      width: 350px; background: var(--bg-side); border-left: 1px solid var(--border);
+      width: 360px;
+      background: var(--glass-side);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border-left: 1px solid var(--border);
       display: flex; flex-direction: column; flex-shrink: 0; overflow-y: auto;
     }
     .drawer-head {
       padding: 0.95rem 1.15rem; border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
     }
     .drawer-title { font-weight: 600; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .drawer-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 1.15rem; }
@@ -203,59 +255,64 @@
     .drawer-body { padding: 1.15rem; }
 
     .perm-option {
-      display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.6rem 0.7rem;
-      border: 1px solid var(--border); border-radius: 8px; cursor: pointer; margin-bottom: 0.45rem;
-      background: var(--bg-elevated);
+      display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.62rem 0.75rem;
+      border: 1px solid var(--border); border-radius: 10px; cursor: pointer; margin-bottom: 0.45rem;
+      background: rgba(255, 255, 255, 0.03);
+      transition: all 0.18s var(--ease);
     }
-    .perm-option:has(input:checked) { border-color: var(--teal); background: rgba(22, 90, 114, 0.22); }
+    .perm-option:has(input:checked) { border-color: rgba(196, 181, 253, 0.45); background: rgba(22, 108, 136, 0.22); }
     .perm-option input { margin-top: 0.2rem; accent-color: var(--lilac); }
     .perm-title { font-size: 0.83rem; font-weight: 600; }
     .perm-desc { font-size: 0.74rem; color: var(--muted); margin-top: 0.12rem; }
 
     .link-card {
-      border: 1px solid var(--border); border-radius: 9px; padding: 0.8rem;
-      background: var(--bg-elevated); margin-top: 0.7rem;
+      border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem;
+      background: rgba(255, 255, 255, 0.04); box-shadow: var(--specular); margin-top: 0.75rem;
     }
     .badge {
-      display: inline-block; padding: 0.16rem 0.5rem; border-radius: 999px;
-      font-size: 0.7rem; font-weight: 600; background: rgba(196, 181, 253, 0.15); color: var(--lilac);
+      display: inline-block; padding: 0.18rem 0.55rem; border-radius: 999px;
+      font-size: 0.7rem; font-weight: 600; background: rgba(196, 181, 253, 0.16); color: var(--lilac);
     }
+    .badge-sp { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
     .copy-row { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
     .copy-row input {
-      flex: 1; padding: 0.38rem 0.55rem; border: 1px solid var(--border);
-      border-radius: 6px; font-size: 0.78rem; background: var(--bg-side); color: var(--text);
+      flex: 1; padding: 0.4rem 0.6rem; border: 1px solid var(--border);
+      border-radius: 7px; font-size: 0.78rem; background: rgba(12, 14, 20, 0.55); color: var(--text);
     }
 
-    /* ── Modals & Toasts ── */
+    /* Modals & Toasts */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(6px);
       display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 70;
     }
     .modal {
-      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 12px;
-      width: 100%; max-width: 380px; padding: 1.35rem;
+      background: rgba(30, 34, 46, 0.85);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--border-active); border-radius: 16px;
+      box-shadow: var(--specular), 0 24px 48px rgba(0, 0, 0, 0.5);
+      width: 100%; max-width: 440px; padding: 1.4rem;
     }
     .progress-bar-toast {
       position: fixed; bottom: 1.25rem; left: 1.25rem; width: 290px;
-      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 9px;
-      padding: 0.8rem 1rem; z-index: 60;
+      background: var(--glass-elevated); backdrop-filter: blur(22px);
+      border: 1px solid var(--border-active); border-radius: 12px;
+      padding: 0.85rem 1rem; box-shadow: var(--specular), 0 12px 28px rgba(0, 0, 0, 0.4); z-index: 60;
     }
-    .progress-track { height: 6px; background: var(--bg-side); border-radius: 999px; overflow: hidden; margin-top: 0.45rem; }
+    .progress-track { height: 6px; background: rgba(0, 0, 0, 0.35); border-radius: 999px; overflow: hidden; margin-top: 0.45rem; }
     .progress-fill { height: 100%; width: 0%; background: var(--lilac); transition: width 0.12s; }
     .toast {
-      position: fixed; bottom: 1.25rem; right: 1.25rem; background: var(--bg-elevated);
+      position: fixed; bottom: 1.25rem; right: 1.25rem;
+      background: rgba(30, 34, 46, 0.88); backdrop-filter: blur(20px);
       border: 1px solid var(--border-active); color: var(--text);
-      padding: 0.65rem 1rem; border-radius: 9px; font-size: 0.84rem; z-index: 100;
+      padding: 0.68rem 1.05rem; border-radius: 11px; font-size: 0.84rem;
+      box-shadow: var(--specular), 0 12px 28px rgba(0, 0, 0, 0.4); z-index: 100;
     }
-    .toast.err { border-color: var(--danger); color: var(--danger); }
+    .toast.err { border-color: rgba(248, 113, 113, 0.5); color: var(--danger); }
 
-    @media (max-width: 900px) {
-      .drawer { position: fixed; right: 0; top: 58px; bottom: 0; z-index: 45; }
-    }
-    @media (max-width: 700px) {
-      .sidebar { display: none; }
-      .hide-sm { display: none; }
-    }
+    @media (max-width: 900px) { .drawer { position: fixed; right: 0; top: 60px; bottom: 0; z-index: 45; } }
+    @media (max-width: 700px) { .sidebar { display: none; } .hide-sm { display: none; } }
   </style>
 </head>
 <body>
@@ -267,7 +324,7 @@
         <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/></svg>
         <div class="brand-name">CloudDrop</div>
       </div>
-      <p style="color:var(--muted); font-size:0.86rem; margin-bottom:1.35rem;">Sign in to manage folders, files, and public File Drop links.</p>
+      <p style="color:var(--muted); font-size:0.86rem; margin-bottom:1.35rem;">Sign in to manage Local &amp; SharePoint folders and Public Links.</p>
       <form id="loginForm">
         <div class="field">
           <label for="username">Username</label>
@@ -293,7 +350,7 @@
 
       <div class="search-pill">
         <input id="searchInput" type="search" placeholder="Enter search term">
-        <span class="search-scope">All files</span>
+        <span class="search-scope" id="searchScopeLabel">All files</span>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       </div>
 
@@ -326,19 +383,27 @@
         </div>
 
         <ul class="nav-list">
-          <li class="nav-item active" data-tab="files">
+          <li class="nav-item active" data-nav="local">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            Personal
+            Personal (Local)
           </li>
-          <li class="nav-item" data-tab="shares">
+          <li class="nav-item" data-nav="sharepoint">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+            SharePoint
+          </li>
+          <li class="nav-item" data-nav="shares">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             Shares
+          </li>
+          <li class="nav-item" data-nav="sp-settings">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            SharePoint Setup
           </li>
         </ul>
 
         <div class="sidebar-foot">
           <div>CloudDrop 1.0</div>
-          <div id="sideStats">Personal Drive</div>
+          <div id="spStatusFoot">SharePoint: Checking...</div>
         </div>
       </aside>
 
@@ -346,16 +411,25 @@
         <div id="dragOverlay" class="drag-overlay hidden">Drop files to upload here</div>
         <input id="fileInput" type="file" multiple class="hidden">
 
-        <!-- Files View -->
+        <!-- Files View (Local or SharePoint) -->
         <div id="filesTab">
           <div class="pane-header">
             <div id="breadcrumbs" class="breadcrumbs"></div>
             <div class="pane-tools">
+              <a id="openInSPBtn" class="btn btn-outline btn-sm hidden" target="_blank" rel="noopener">
+                Open in SharePoint ↗
+              </a>
               <button id="uploadQuickBtn" class="btn btn-outline btn-sm">Upload</button>
               <button id="listViewBtn" class="btn-icon" title="List view">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
               </button>
             </div>
+          </div>
+
+          <div id="spNotConfiguredBanner" class="empty-state hidden">
+            <strong style="display:block; color:var(--text); margin-bottom:0.4rem;">SharePoint is not configured yet</strong>
+            <p style="font-size:0.85rem; margin-bottom:1rem;">Add your SharePoint Tenant ID, Client ID, Client Secret, and Drive ID to browse and share SharePoint folders.</p>
+            <button id="openSPSetupFromBanner" class="btn btn-sm">Configure SharePoint</button>
           </div>
 
           <div id="tableWrap" class="hidden">
@@ -385,20 +459,20 @@
         <!-- Shares Overview -->
         <div id="sharesTab" class="hidden">
           <div class="pane-header">
-            <div class="breadcrumbs"><span class="crumb-current">Shares — Public Links</span></div>
+            <div class="breadcrumbs"><span class="crumb-current">Shares — Public Links (Local &amp; SharePoint)</span></div>
             <button id="refreshSharesBtn" class="btn btn-outline btn-sm">Refresh</button>
           </div>
           <div id="allSharesWrap" class="hidden">
             <table>
               <thead>
-                <tr><th>Folder</th><th>Permission</th><th>Public Link</th><th class="actions-col">Actions</th></tr>
+                <tr><th>Folder</th><th>Storage</th><th>Permission</th><th>Public Link</th><th class="actions-col">Actions</th></tr>
               </thead>
               <tbody id="allSharesBody"></tbody>
             </table>
           </div>
           <div id="emptyAllShares" class="empty-state hidden">
             <strong style="display:block; color:var(--text); margin-bottom:0.35rem;">No public links yet</strong>
-            <p style="font-size:0.85rem;">Click the Share or Link icon on any folder to create a Public Link.</p>
+            <p style="font-size:0.85rem;">Click the Share or Link icon on any Local or SharePoint folder to create a Public Link.</p>
           </div>
         </div>
       </main>
@@ -412,10 +486,29 @@
           </button>
         </div>
         <div class="drawer-tabs">
-          <div class="drawer-tab">Public Links</div>
+          <div class="drawer-tab">Public Links (<span id="drawerStorageLabel">Local</span>)</div>
         </div>
         <div class="drawer-body">
+          <div id="drawerSPBox" class="link-card hidden" style="margin-top:0; margin-bottom:0.9rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="badge badge-sp">Direct SharePoint Link</span>
+              <a id="drawerSPJump" href="#" target="_blank" rel="noopener" style="color:var(--lilac);font-size:0.76rem;text-decoration:none;">Open ↗</a>
+            </div>
+            <div class="copy-row">
+              <input id="drawerSPUrlInput" type="text" readonly value="">
+              <button id="drawerSPCopyBtn" type="button" class="btn btn-outline btn-sm">Copy</button>
+            </div>
+          </div>
+
           <form id="createShareForm">
+            <div class="field">
+              <label for="shareStorageSelect">Where client uploads go</label>
+              <select id="shareStorageSelect" style="width:100%;padding:0.55rem 0.75rem;border:1px solid var(--border);border-radius:8px;font-size:0.86rem;background:var(--bg-elevated);color:var(--text);">
+                <option value="local">Local Drive only</option>
+                <option value="sharepoint">SharePoint only</option>
+                <option value="both">Both (create Local + SharePoint links)</option>
+              </select>
+            </div>
             <div class="field">
               <label for="shareLabel">Link Name (optional)</label>
               <input id="shareLabel" type="text" placeholder="e.g. Client Upload Drop">
@@ -454,7 +547,7 @@
 
   <!-- New Folder Modal -->
   <div id="folderModal" class="modal-backdrop hidden">
-    <div class="modal">
+    <div class="modal" style="max-width:380px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
         <h3 style="font-size:1rem;">New Folder</h3>
         <button id="closeFolderModal" class="btn btn-outline btn-sm">Cancel</button>
@@ -465,6 +558,24 @@
           <input id="folderNameInput" type="text" required placeholder="Client_Uploads">
         </div>
         <button class="btn" style="width:100%;" type="submit">Create</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- SharePoint Setup Modal -->
+  <div id="spModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <h3 style="font-size:1rem;">SharePoint Integration</h3>
+        <button id="closeSPModal" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <form id="spForm">
+        <div class="field"><label>Tenant ID</label><input id="spTenant" type="text" required placeholder="xxxxxxxx-xxxx-..."></div>
+        <div class="field"><label>Client ID</label><input id="spClient" type="text" required placeholder="xxxxxxxx-xxxx-..."></div>
+        <div class="field"><label>Client Secret (leave blank to keep existing)</label><input id="spSecret" type="password" placeholder="••••••••"></div>
+        <div class="field"><label>Drive ID</label><input id="spDrive" type="text" required placeholder="b!..."></div>
+        <div class="field"><label>Root Folder ID (optional)</label><input id="spRoot" type="text" placeholder="01..."></div>
+        <button class="btn" style="width:100%;" type="submit">Save SharePoint Config</button>
       </form>
     </div>
   </div>
@@ -495,14 +606,20 @@
     const summaryFoot = document.getElementById('summaryFoot');
     const shareDrawer = document.getElementById('shareDrawer');
     const folderModal = document.getElementById('folderModal');
+    const spModal = document.getElementById('spModal');
+    const openInSPBtn = document.getElementById('openInSPBtn');
+    const spNotConfiguredBanner = document.getElementById('spNotConfiguredBanner');
     const progressToast = document.getElementById('progressToast');
     const progressBar = document.getElementById('progressBar');
     const progressPct = document.getElementById('progressPct');
     const toastEl = document.getElementById('toast');
 
+    let activeStorage = 'local'; // 'local' | 'sharepoint'
+    let spConfigured = false;
     let currentPath = '';
     let currentFolders = [];
     let currentFiles = [];
+    let currentWebURL = '';
     let viewMode = 'list';
     let shareTargetFolder = '';
     let toastTimer = null;
@@ -513,7 +630,7 @@
       toastEl.textContent = msg;
       toastEl.className = 'toast' + (isErr ? ' err' : '');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3000);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
     }
 
     function formatBytes(bytes) {
@@ -545,8 +662,9 @@
       const res = await fetch('/api/me');
       if (res.ok) {
         const d = await res.json();
+        spConfigured = !!d.sharepoint_configured;
+        document.getElementById('spStatusFoot').textContent = spConfigured ? 'SharePoint: Connected' : 'SharePoint: Not set';
         document.getElementById('userAvatar').textContent = d.username.slice(0, 1).toUpperCase();
-        document.getElementById('userAvatar').title = d.username;
         loginView.classList.add('hidden');
         appView.classList.remove('hidden');
         loadItems();
@@ -579,10 +697,7 @@
       checkSession();
     });
 
-    document.getElementById('newMenuBtn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      newDropdown.classList.toggle('hidden');
-    });
+    document.getElementById('newMenuBtn').addEventListener('click', (e) => { e.stopPropagation(); newDropdown.classList.toggle('hidden'); });
     document.addEventListener('click', () => newDropdown.classList.add('hidden'));
     document.getElementById('actNewFolder').addEventListener('click', () => {
       document.getElementById('folderNameInput').value = '';
@@ -594,20 +709,28 @@
 
     document.querySelectorAll('.nav-item').forEach(el => {
       el.addEventListener('click', () => {
+        const nav = el.dataset.nav;
+        if (nav === 'sp-settings') { openSPSettings(); return; }
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
         el.classList.add('active');
-        const tab = el.dataset.tab;
-        document.getElementById('filesTab').classList.toggle('hidden', tab !== 'files');
-        document.getElementById('sharesTab').classList.toggle('hidden', tab !== 'shares');
-        if (tab === 'shares') { shareDrawer.classList.add('hidden'); loadAllShares(); }
-        else loadItems();
+        if (nav === 'shares') {
+          document.getElementById('filesTab').classList.add('hidden');
+          document.getElementById('sharesTab').classList.remove('hidden');
+          shareDrawer.classList.add('hidden');
+          loadAllShares();
+        } else {
+          activeStorage = nav;
+          currentPath = '';
+          shareDrawer.classList.add('hidden');
+          document.getElementById('sharesTab').classList.add('hidden');
+          document.getElementById('filesTab').classList.remove('hidden');
+          document.getElementById('searchScopeLabel').textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'All files';
+          loadItems();
+        }
       });
     });
 
-    function toggleView() {
-      viewMode = viewMode === 'list' ? 'grid' : 'list';
-      renderItems();
-    }
+    function toggleView() { viewMode = viewMode === 'list' ? 'grid' : 'list'; renderItems(); }
     document.getElementById('toggleViewTopBtn').addEventListener('click', toggleView);
     document.getElementById('listViewBtn').addEventListener('click', toggleView);
     document.getElementById('refreshTopBtn').addEventListener('click', loadItems);
@@ -616,7 +739,7 @@
       breadcrumbs.innerHTML = '';
       const parts = currentPath ? currentPath.split('/') : [];
       const root = document.createElement('span');
-      root.textContent = 'Personal';
+      root.textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'Personal';
       if (parts.length === 0) root.className = 'crumb-current';
       else { root.className = 'crumb'; root.onclick = () => { currentPath = ''; loadItems(); }; }
       breadcrumbs.appendChild(root);
@@ -638,11 +761,32 @@
 
     async function loadItems() {
       renderBreadcrumbs();
-      const res = await fetch('/api/items?path=' + encodeURIComponent(currentPath));
-      if (!res.ok) { checkSession(); return; }
+      openInSPBtn.classList.add('hidden');
+      spNotConfiguredBanner.classList.add('hidden');
+
+      if (activeStorage === 'sharepoint' && !spConfigured) {
+        tableWrap.classList.add('hidden');
+        itemsGrid.classList.add('hidden');
+        emptyItems.classList.add('hidden');
+        spNotConfiguredBanner.classList.remove('hidden');
+        return;
+      }
+
+      const res = await fetch(`/api/items?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}`);
+      if (!res.ok) {
+        if (res.status === 401) { checkSession(); return; }
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Failed to load items', true);
+        return;
+      }
       const d = await res.json();
       currentFolders = d.folders || [];
       currentFiles = d.files || [];
+      currentWebURL = d.web_url || '';
+      if (activeStorage === 'sharepoint' && currentWebURL) {
+        openInSPBtn.href = currentWebURL;
+        openInSPBtn.classList.remove('hidden');
+      }
       renderItems();
     }
 
@@ -669,17 +813,13 @@
       const totalBytes = files.reduce((a, f) => a + (f.size || 0), 0);
 
       if (folders.length === 0 && files.length === 0) {
-        tableWrap.classList.add('hidden');
-        itemsGrid.classList.add('hidden');
-        emptyItems.classList.remove('hidden');
+        tableWrap.classList.add('hidden'); itemsGrid.classList.add('hidden'); emptyItems.classList.remove('hidden');
         return;
       }
       emptyItems.classList.add('hidden');
 
       if (viewMode === 'list') {
-        itemsGrid.classList.add('hidden');
-        tableWrap.classList.remove('hidden');
-        itemsBody.innerHTML = '';
+        itemsGrid.classList.add('hidden'); tableWrap.classList.remove('hidden'); itemsBody.innerHTML = '';
 
         for (const fol of folders) {
           const fullPath = currentPath ? currentPath + '/' + fol.name : fol.name;
@@ -691,37 +831,27 @@
             <td class="num-col hide-sm">${timeAgo(fol.modified_at)}</td>
             <td class="actions-col"></td>`;
           const link = document.createElement('span');
-          link.className = 'item-link';
-          link.textContent = fol.name;
+          link.className = 'item-link'; link.textContent = fol.name;
           link.onclick = () => { currentPath = fullPath; loadItems(); };
           tr.querySelector('.item-cell').appendChild(link);
 
           const act = tr.querySelector('.actions-col');
-          const sBtn = document.createElement('button');
-          sBtn.className = 'btn-icon'; sBtn.title = 'Share'; sBtn.innerHTML = shareUserSvg;
+          const sBtn = document.createElement('button'); sBtn.className = 'btn-icon'; sBtn.title = 'Share'; sBtn.innerHTML = shareUserSvg;
           sBtn.onclick = () => openShareDrawer(fullPath);
-
-          const lBtn = document.createElement('button');
-          lBtn.className = 'btn-icon'; lBtn.title = 'Public Links'; lBtn.innerHTML = linkSvg;
+          const lBtn = document.createElement('button'); lBtn.className = 'btn-icon'; lBtn.title = 'Public Links'; lBtn.innerHTML = linkSvg;
           lBtn.onclick = () => openShareDrawer(fullPath);
-
-          const dBtn = document.createElement('button');
-          dBtn.className = 'btn-icon danger'; dBtn.title = 'Delete folder'; dBtn.innerHTML = trashSvg;
+          const dBtn = document.createElement('button'); dBtn.className = 'btn-icon danger'; dBtn.title = 'Delete folder'; dBtn.innerHTML = trashSvg;
           dBtn.onclick = async () => {
-            if (!confirm(`Delete folder "${fol.name}" and its files?`)) return;
-            const r = await fetch('/api/folders?path=' + encodeURIComponent(fullPath), { method: 'DELETE' });
-            if (r.ok) {
-              if (shareTargetFolder === fullPath) shareDrawer.classList.add('hidden');
-              showToast(`Deleted "${fol.name}"`);
-              loadItems();
-            }
+            if (!confirm(`Delete folder "${fol.name}"?`)) return;
+            const r = await fetch(`/api/folders?storage=${activeStorage}&path=${encodeURIComponent(fullPath)}`, { method: 'DELETE' });
+            if (r.ok) { if (shareTargetFolder === fullPath) shareDrawer.classList.add('hidden'); showToast(`Deleted "${fol.name}"`); loadItems(); }
           };
           act.append(sBtn, lBtn, dBtn);
           itemsBody.appendChild(tr);
         }
 
         for (const f of files) {
-          const dlUrl = `/api/download?path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`;
+          const dlUrl = `/api/download?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`;
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td class="chk-col"><input type="checkbox" class="chk"></td>
@@ -729,20 +859,14 @@
             <td class="num-col">${formatBytes(f.size)}</td>
             <td class="num-col hide-sm">${timeAgo(f.modified_at)}</td>
             <td class="actions-col"></td>`;
-          const link = document.createElement('a');
-          link.className = 'item-link';
-          link.href = dlUrl;
-          link.textContent = f.name;
+          const link = document.createElement('a'); link.className = 'item-link'; link.href = dlUrl; link.textContent = f.name;
           tr.querySelector('.item-cell').appendChild(link);
 
           const act = tr.querySelector('.actions-col');
-          const dlBtn = document.createElement('a');
-          dlBtn.className = 'btn-icon'; dlBtn.title = 'Download'; dlBtn.href = dlUrl; dlBtn.innerHTML = dlSvg;
-
-          const dBtn = document.createElement('button');
-          dBtn.className = 'btn-icon danger'; dBtn.title = 'Delete'; dBtn.innerHTML = trashSvg;
+          const dlBtn = document.createElement('a'); dlBtn.className = 'btn-icon'; dlBtn.title = 'Download'; dlBtn.href = dlUrl; dlBtn.innerHTML = dlSvg;
+          const dBtn = document.createElement('button'); dBtn.className = 'btn-icon danger'; dBtn.title = 'Delete'; dBtn.innerHTML = trashSvg;
           dBtn.onclick = async () => {
-            const r = await fetch(`/api/files?path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`, { method: 'DELETE' });
+            const r = await fetch(`/api/files?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`, { method: 'DELETE' });
             if (r.ok) { showToast(`Deleted "${f.name}"`); loadItems(); }
           };
           act.append(dlBtn, dBtn);
@@ -752,32 +876,25 @@
         const totalCount = folders.length + files.length;
         summaryFoot.textContent = `${totalCount} item${totalCount === 1 ? '' : 's'} with ${formatBytes(totalBytes)} in total (${files.length} file${files.length === 1 ? '' : 's'}, ${folders.length} folder${folders.length === 1 ? '' : 's'})`;
       } else {
-        tableWrap.classList.add('hidden');
-        itemsGrid.classList.remove('hidden');
-        itemsGrid.innerHTML = '';
+        tableWrap.classList.add('hidden'); itemsGrid.classList.remove('hidden'); itemsGrid.innerHTML = '';
         for (const fol of folders) {
           const fullPath = currentPath ? currentPath + '/' + fol.name : fol.name;
-          const card = document.createElement('div');
-          card.className = 'grid-card';
+          const card = document.createElement('div'); card.className = 'grid-card';
           card.innerHTML = `<div class="grid-thumb">${folderSvg(28)}</div><div class="grid-name"></div><div class="grid-foot"><span>Folder</span><div style="display:flex;gap:0.2rem;"></div></div>`;
           card.querySelector('.grid-thumb').onclick = () => { currentPath = fullPath; loadItems(); };
-          const nameEl = card.querySelector('.grid-name');
-          nameEl.textContent = fol.name;
+          const nameEl = card.querySelector('.grid-name'); nameEl.textContent = fol.name;
           nameEl.onclick = () => { currentPath = fullPath; loadItems(); };
-          const sBtn = document.createElement('button');
-          sBtn.className = 'btn-icon'; sBtn.title = 'Public Links'; sBtn.innerHTML = linkSvg;
+          const sBtn = document.createElement('button'); sBtn.className = 'btn-icon'; sBtn.title = 'Public Links'; sBtn.innerHTML = linkSvg;
           sBtn.onclick = () => openShareDrawer(fullPath);
           card.querySelector('.grid-foot div').appendChild(sBtn);
           itemsGrid.appendChild(card);
         }
         for (const f of files) {
-          const dlUrl = `/api/download?path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`;
-          const card = document.createElement('div');
-          card.className = 'grid-card';
+          const dlUrl = `/api/download?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`;
+          const card = document.createElement('div'); card.className = 'grid-card';
           card.innerHTML = `<div class="grid-thumb">${fileSvg(f.name, 28)}</div><div class="grid-name"></div><div class="grid-foot"><span>${formatBytes(f.size)}</span><div style="display:flex;gap:0.2rem;"></div></div>`;
           card.querySelector('.grid-name').textContent = f.name;
-          const dlBtn = document.createElement('a');
-          dlBtn.className = 'btn-icon'; dlBtn.href = dlUrl; dlBtn.title = 'Download'; dlBtn.innerHTML = dlSvg;
+          const dlBtn = document.createElement('a'); dlBtn.className = 'btn-icon'; dlBtn.href = dlUrl; dlBtn.title = 'Download'; dlBtn.innerHTML = dlSvg;
           card.querySelector('.grid-foot div').appendChild(dlBtn);
           itemsGrid.appendChild(card);
         }
@@ -787,6 +904,7 @@
     searchInput.addEventListener('input', renderItems);
     document.getElementById('refreshSharesBtn').addEventListener('click', loadAllShares);
 
+    // New folder
     document.getElementById('closeFolderModal').addEventListener('click', () => folderModal.classList.add('hidden'));
     document.getElementById('folderForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -794,37 +912,119 @@
       const res = await fetch('/api/folders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: currentPath, name })
+        body: JSON.stringify({ storage: activeStorage, path: currentPath, name })
       });
-      if (res.ok) {
-        folderModal.classList.add('hidden');
-        showToast(`Created "${name}"`);
-        loadItems();
-      } else showToast('Failed to create folder', true);
+      if (res.ok) { folderModal.classList.add('hidden'); showToast(`Created "${name}"`); loadItems(); }
+      else { const err = await res.json().catch(() => ({})); showToast(err.error || 'Failed to create folder', true); }
     });
 
+    // SharePoint Settings
+    async function openSPSettings() {
+      const res = await fetch('/api/sharepoint/config');
+      if (res.ok) {
+        const cfg = await res.json();
+        document.getElementById('spTenant').value = cfg.tenant_id || '';
+        document.getElementById('spClient').value = cfg.client_id || '';
+        document.getElementById('spDrive').value = cfg.drive_id || '';
+        document.getElementById('spRoot').value = cfg.root_folder_id || '';
+        document.getElementById('spSecret').value = '';
+      }
+      spModal.classList.remove('hidden');
+    }
+    document.getElementById('openSPSetupFromBanner').addEventListener('click', openSPSettings);
+    document.getElementById('closeSPModal').addEventListener('click', () => spModal.classList.add('hidden'));
+    document.getElementById('spForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/sharepoint/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenant_id: document.getElementById('spTenant').value.trim(),
+          client_id: document.getElementById('spClient').value.trim(),
+          client_secret: document.getElementById('spSecret').value.trim(),
+          drive_id: document.getElementById('spDrive').value.trim(),
+          root_folder_id: document.getElementById('spRoot').value.trim()
+        })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        spConfigured = !!d.configured;
+        document.getElementById('spStatusFoot').textContent = spConfigured ? 'SharePoint: Connected' : 'SharePoint: Not set';
+        spModal.classList.add('hidden');
+        showToast('SharePoint configuration saved');
+        if (activeStorage === 'sharepoint') loadItems();
+      } else showToast('Failed to save SharePoint config', true);
+    });
+
+    // Share Drawer
+    let drawerSPDirectURL = '';
     async function openShareDrawer(folderPath) {
       shareTargetFolder = folderPath;
+      drawerSPDirectURL = '';
       document.getElementById('drawerFolderName').textContent = folderPath;
+      document.getElementById('drawerStorageLabel').textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'Local';
       document.getElementById('shareLabel').value = '';
+      const sel = document.getElementById('shareStorageSelect');
+      sel.value = spConfigured ? activeStorage : 'local';
+      sel.querySelector('option[value="sharepoint"]').disabled = !spConfigured;
+      sel.querySelector('option[value="both"]').disabled = !spConfigured;
+
+      const spBox = document.getElementById('drawerSPBox');
+      spBox.classList.add('hidden');
       shareDrawer.classList.remove('hidden');
+
+      if (spConfigured) {
+        fetch(`/api/sharepoint/redirect?path=${encodeURIComponent(folderPath)}`)
+          .then(r => r.ok ? r.json() : null)
+          .then(d => {
+            if (d && d.url) {
+              drawerSPDirectURL = d.url;
+              document.getElementById('drawerSPUrlInput').value = d.url;
+              document.getElementById('drawerSPJump').href = d.url;
+              spBox.classList.remove('hidden');
+            }
+          }).catch(() => {});
+      }
       await loadDrawerLinks();
     }
     document.getElementById('closeDrawerBtn').addEventListener('click', () => shareDrawer.classList.add('hidden'));
+    document.getElementById('drawerSPCopyBtn').addEventListener('click', () => {
+      if (drawerSPDirectURL) copyText(drawerSPDirectURL);
+    });
 
     async function loadDrawerLinks() {
-      const res = await fetch('/api/shares?path=' + encodeURIComponent(shareTargetFolder));
+      const res = await fetch(`/api/shares?path=${encodeURIComponent(shareTargetFolder)}`);
       const data = await res.json();
       const list = data.shares || [];
       const container = document.getElementById('drawerLinksList');
       container.innerHTML = '';
+
+      if (list.length > 0 && (list.length > 1 || drawerSPDirectURL)) {
+        const copyAllBtn = document.createElement('button');
+        copyAllBtn.type = 'button';
+        copyAllBtn.className = 'btn btn-outline btn-sm';
+        copyAllBtn.style.width = '100%';
+        copyAllBtn.textContent = 'Copy All Links for Client';
+        copyAllBtn.onclick = () => {
+          const lines = list.map(s => `${s.storage === 'sharepoint' ? 'SharePoint' : 'Local'} (${PERM_LABELS[s.permission] || s.permission}): ${shareURL(s.token)}`);
+          if (drawerSPDirectURL) lines.push(`Direct SharePoint Folder: ${drawerSPDirectURL}`);
+          copyText(lines.join('\n'));
+        };
+        container.appendChild(copyAllBtn);
+      }
+
       for (const s of list) {
         const url = shareURL(s.token);
-        const div = document.createElement('div');
-        div.className = 'link-card';
+        const stBadge = s.storage === 'sharepoint'
+          ? '<span class="badge badge-sp">SharePoint</span>'
+          : '<span class="badge">Local</span>';
+        const div = document.createElement('div'); div.className = 'link-card';
         div.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span class="badge">${PERM_LABELS[s.permission] || s.permission}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;">
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+              ${stBadge}
+              <span class="badge">${PERM_LABELS[s.permission] || s.permission}</span>
+            </div>
             <button class="btn-icon danger revoke-btn" title="Revoke">${trashSvg}</button>
           </div>
           ${s.label ? `<div style="font-size:0.8rem;font-weight:600;margin-top:0.35rem;">${s.label}</div>` : ''}
@@ -844,10 +1044,12 @@
     document.getElementById('createShareForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const perm = document.querySelector('input[name="perm"]:checked').value;
+      const targetStorage = document.getElementById('shareStorageSelect').value;
       const res = await fetch('/api/shares', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          storage: targetStorage,
           path: shareTargetFolder,
           permission: perm,
           label: document.getElementById('shareLabel').value.trim()
@@ -855,9 +1057,23 @@
       });
       if (res.ok) {
         const created = await res.json();
-        await copyText(shareURL(created.token));
+        if (created.sharepoint_url) {
+          drawerSPDirectURL = created.sharepoint_url;
+          document.getElementById('drawerSPUrlInput').value = created.sharepoint_url;
+          document.getElementById('drawerSPJump').href = created.sharepoint_url;
+          document.getElementById('drawerSPBox').classList.remove('hidden');
+        }
+        if (Array.isArray(created.shares)) {
+          const urls = created.shares.map(s => `${s.storage === 'sharepoint' ? 'SharePoint' : 'Local'}: ${shareURL(s.token)}`);
+          await copyText(urls.join('\n'));
+        } else {
+          await copyText(shareURL(created.token));
+        }
         await loadDrawerLinks();
-      } else showToast('Could not create link', true);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not create link', true);
+      }
     });
 
     async function loadAllShares() {
@@ -870,9 +1086,13 @@
       document.getElementById('emptyAllShares').classList.toggle('hidden', list.length > 0);
       for (const s of list) {
         const url = shareURL(s.token);
+        const stBadge = s.storage === 'sharepoint'
+          ? '<span class="badge badge-sp">SharePoint</span>'
+          : '<span class="badge">Local</span>';
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td><strong>${s.folder}</strong>${s.label ? `<div style="font-size:0.75rem;color:var(--muted);">${s.label}</div>` : ''}</td>
+          <td>${stBadge}</td>
           <td><span class="badge">${PERM_LABELS[s.permission] || s.permission}</span></td>
           <td><a href="${url}" target="_blank" style="color:var(--lilac);font-size:0.84rem;text-decoration:none;">${url}</a></td>
           <td class="actions-col">
@@ -897,7 +1117,7 @@
       progressPct.textContent = '0%';
 
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload?path=' + encodeURIComponent(currentPath));
+      xhr.open('POST', `/api/upload?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}`);
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) {
           const pct = Math.round((e.loaded / e.total) * 100);

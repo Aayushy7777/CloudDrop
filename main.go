@@ -39,7 +39,8 @@ type FolderItem struct {
 
 type ShareLink struct {
 	Token      string `json:"token"`
-	Folder     string `json:"folder"`
+	Storage    string `json:"storage"`    // "local" | "sharepoint"
+	Folder     string `json:"folder"`     // relative folder path
 	Permission string `json:"permission"` // "drop" | "edit" | "view"
 	Label      string `json:"label"`
 	CreatedAt  string `json:"created_at"`
@@ -48,10 +49,12 @@ type ShareLink struct {
 type App struct {
 	filesRoot     string
 	sharesPath    string
+	spConfigPath  string
 	adminUser     string
 	adminPass     string
 	sessionSecret []byte
 	maxUploadMB   int64
+	sp            *SharePointClient
 
 	mu     sync.RWMutex
 	shares map[string]ShareLink
@@ -80,13 +83,33 @@ func main() {
 		log.Fatalf("failed to generate session secret: %v", err)
 	}
 
+	spCfg := SharePointConfig{
+		TenantID:     strings.TrimSpace(os.Getenv("SP_TENANT_ID")),
+		ClientID:     strings.TrimSpace(os.Getenv("SP_CLIENT_ID")),
+		ClientSecret: strings.TrimSpace(os.Getenv("SP_CLIENT_SECRET")),
+		DriveID:      strings.TrimSpace(os.Getenv("SP_DRIVE_ID")),
+		RootFolderID: strings.TrimSpace(os.Getenv("SP_ROOT_FOLDER_ID")),
+	}
+	spConfigPath := filepath.Join(dataDir, "sp_config.json")
+	if b, err := os.ReadFile(spConfigPath); err == nil {
+		var saved SharePointConfig
+		if json.Unmarshal(b, &saved) == nil && saved.DriveID != "" {
+			if saved.ClientSecret == "" {
+				saved.ClientSecret = spCfg.ClientSecret
+			}
+			spCfg = saved
+		}
+	}
+
 	app := &App{
 		filesRoot:     filesRoot,
 		sharesPath:    filepath.Join(dataDir, "shares.json"),
+		spConfigPath:  spConfigPath,
 		adminUser:     adminUser,
 		adminPass:     adminPass,
 		sessionSecret: secret,
 		maxUploadMB:   maxMB,
+		sp:            NewSharePointClient(spCfg),
 		shares:        make(map[string]ShareLink),
 	}
 	app.loadShares()
@@ -106,7 +129,12 @@ func main() {
 	mux.HandleFunc("POST /api/logout", app.handleLogout)
 	mux.HandleFunc("GET /api/me", app.requireAdmin(app.handleMe))
 
-	// Admin folder & file routes
+	// SharePoint config & redirect
+	mux.HandleFunc("GET /api/sharepoint/config", app.requireAdmin(app.handleGetSPConfig))
+	mux.HandleFunc("POST /api/sharepoint/config", app.requireAdmin(app.handleSaveSPConfig))
+	mux.HandleFunc("GET /api/sharepoint/redirect", app.requireAdmin(app.handleSPRedirect))
+
+	// Admin folder & file routes (supports storage=local|sharepoint)
 	mux.HandleFunc("GET /api/items", app.requireAdmin(app.handleListItems))
 	mux.HandleFunc("POST /api/folders", app.requireAdmin(app.handleCreateFolder))
 	mux.HandleFunc("DELETE /api/folders", app.requireAdmin(app.handleDeleteFolder))
@@ -132,7 +160,7 @@ func main() {
 	mux.Handle("GET /", http.FileServer(http.FS(sub)))
 
 	addr := ":" + port
-	log.Printf("CloudDrive listening on %s (data=%s)", addr, dataDir)
+	log.Printf("CloudDrop listening on %s (data=%s, sharepoint=%v)", addr, dataDir, app.sp.IsConfigured())
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
@@ -143,6 +171,13 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func parseStorage(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), "sharepoint") {
+		return "sharepoint"
+	}
+	return "local"
 }
 
 func (a *App) loadShares() {
@@ -157,6 +192,9 @@ func (a *App) loadShares() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, s := range list {
+		if s.Storage == "" {
+			s.Storage = "local"
+		}
 		a.shares[s.Token] = s
 	}
 }
@@ -258,7 +296,7 @@ func sanitizeName(name string) (string, error) {
 	return base, nil
 }
 
-func (a *App) resolveFolder(rel string) (string, string, error) {
+func (a *App) resolveLocalFolder(rel string) (string, string, error) {
 	clean, err := sanitizeRelPath(rel)
 	if err != nil {
 		return "", "", err
@@ -270,7 +308,10 @@ func (a *App) resolveFolder(rel string) (string, string, error) {
 }
 
 func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     "ok",
+		"sharepoint": a.sp.IsConfigured(),
+	})
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -311,10 +352,54 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"username": a.adminUser})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"username":              a.adminUser,
+		"sharepoint_configured": a.sp.IsConfigured(),
+	})
 }
 
-func listDirItems(dir string) ([]FolderItem, []FileItem, error) {
+func (a *App) handleGetSPConfig(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.sp.ConfigPublic())
+}
+
+func (a *App) handleSaveSPConfig(w http.ResponseWriter, r *http.Request) {
+	var body SharePointConfig
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	a.sp.UpdateConfig(body)
+	b, _ := json.MarshalIndent(a.sp.cfg, "", "  ")
+	if err := os.WriteFile(a.spConfigPath, b, 0o600); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save config"})
+		return
+	}
+	writeJSON(w, http.StatusOK, a.sp.ConfigPublic())
+}
+
+func (a *App) handleSPRedirect(w http.ResponseWriter, r *http.Request) {
+	if !a.sp.IsConfigured() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "SharePoint is not configured"})
+		return
+	}
+	clean, err := sanitizeRelPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
+		return
+	}
+	webURL, err := a.sp.GetWebURL(clean)
+	if err != nil || webURL == "" {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "could not resolve SharePoint URL"})
+		return
+	}
+	if r.URL.Query().Get("go") == "1" {
+		http.Redirect(w, r, webURL, http.StatusFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": webURL})
+}
+
+func listLocalDirItems(dir string) ([]FolderItem, []FileItem, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, nil, err
@@ -342,12 +427,34 @@ func listDirItems(dir string) ([]FolderItem, []FileItem, error) {
 }
 
 func (a *App) handleListItems(w http.ResponseWriter, r *http.Request) {
-	absDir, clean, err := a.resolveFolder(r.URL.Query().Get("path"))
+	storage := parseStorage(r.URL.Query().Get("storage"))
+	clean, err := sanitizeRelPath(r.URL.Query().Get("path"))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
 		return
 	}
-	folders, files, err := listDirItems(absDir)
+	if storage == "sharepoint" {
+		folders, files, webURL, err := a.sp.ListItems(clean)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"storage":  "sharepoint",
+			"path":     clean,
+			"web_url":  webURL,
+			"folders":  folders,
+			"files":    files,
+		})
+		return
+	}
+
+	absDir, clean, err := a.resolveLocalFolder(clean)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
+		return
+	}
+	folders, files, err := listLocalDirItems(absDir)
 	if err != nil {
 		if os.IsNotExist(err) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "folder not found"})
@@ -357,6 +464,7 @@ func (a *App) handleListItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"storage": "local",
 		"path":    clean,
 		"folders": folders,
 		"files":   files,
@@ -365,48 +473,71 @@ func (a *App) handleListItems(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Path string `json:"path"`
-		Name string `json:"name"`
+		Storage string `json:"storage"`
+		Path    string `json:"path"`
+		Name    string `json:"name"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 		return
 	}
+	storage := parseStorage(body.Storage)
 	folderName, err := sanitizeName(body.Name)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid folder name"})
 		return
 	}
-	parentAbs, parentClean, err := a.resolveFolder(body.Path)
+	parentClean, err := sanitizeRelPath(body.Path)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid parent path"})
-		return
-	}
-	target := filepath.Join(parentAbs, folderName)
-	if err := os.MkdirAll(target, 0o755); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create folder"})
 		return
 	}
 	createdPath := folderName
 	if parentClean != "" {
 		createdPath = parentClean + "/" + folderName
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"path": createdPath, "name": folderName})
+
+	if storage == "sharepoint" {
+		if err := a.sp.CreateFolder(parentClean, folderName); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]string{"storage": "sharepoint", "path": createdPath, "name": folderName})
+		return
+	}
+
+	parentAbs, _, _ := a.resolveLocalFolder(parentClean)
+	if err := os.MkdirAll(filepath.Join(parentAbs, folderName), 0o755); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create folder"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"storage": "local", "path": createdPath, "name": folderName})
 }
 
 func (a *App) handleDeleteFolder(w http.ResponseWriter, r *http.Request) {
-	absDir, clean, err := a.resolveFolder(r.URL.Query().Get("path"))
+	storage := parseStorage(r.URL.Query().Get("storage"))
+	clean, err := sanitizeRelPath(r.URL.Query().Get("path"))
 	if err != nil || clean == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid folder path"})
 		return
 	}
-	if err := os.RemoveAll(absDir); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to delete folder"})
-		return
+
+	if storage == "sharepoint" {
+		if err := a.sp.DeleteItem(clean); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+	} else {
+		absDir, _, _ := a.resolveLocalFolder(clean)
+		if err := os.RemoveAll(absDir); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to delete folder"})
+			return
+		}
 	}
+
 	a.mu.Lock()
 	for tok, s := range a.shares {
-		if s.Folder == clean || strings.HasPrefix(s.Folder, clean+"/") {
+		if s.Storage == storage && (s.Folder == clean || strings.HasPrefix(s.Folder, clean+"/")) {
 			delete(a.shares, tok)
 		}
 	}
@@ -415,12 +546,25 @@ func (a *App) handleDeleteFolder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": clean})
 }
 
-func (a *App) saveUploadedFiles(w http.ResponseWriter, r *http.Request, destDir string) ([]FileItem, bool) {
+func (a *App) saveUploadedFiles(w http.ResponseWriter, r *http.Request, storage, relFolder string) ([]FileItem, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, a.maxUploadMB<<20)
 	reader, err := r.MultipartReader()
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expected multipart/form-data"})
 		return nil, false
+	}
+
+	var localDir string
+	if storage == "local" {
+		localDir, _, err = a.resolveLocalFolder(relFolder)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
+			return nil, false
+		}
+		if err := os.MkdirAll(localDir, 0o755); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "storage unavailable"})
+			return nil, false
+		}
 	}
 
 	uploaded := make([]FileItem, 0)
@@ -443,26 +587,39 @@ func (a *App) saveUploadedFiles(w http.ResponseWriter, r *http.Request, destDir 
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
 			return nil, false
 		}
-		tmpFile, err := os.CreateTemp(destDir, ".tmp-*")
-		if err != nil {
+
+		var written int64
+		if storage == "sharepoint" {
+			written, err = a.sp.UploadFile(relFolder, safeName, part)
 			_ = part.Close()
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create temp file"})
-			return nil, false
+			if err != nil {
+				writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+				return nil, false
+			}
+		} else {
+			tmpFile, err := os.CreateTemp(localDir, ".tmp-*")
+			if err != nil {
+				_ = part.Close()
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create temp file"})
+				return nil, false
+			}
+			tmpPath := tmpFile.Name()
+			var copyErr error
+			written, copyErr = io.Copy(tmpFile, part)
+			closeErr := tmpFile.Close()
+			_ = part.Close()
+			if copyErr != nil || closeErr != nil {
+				_ = os.Remove(tmpPath)
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to write file"})
+				return nil, false
+			}
+			if err := os.Rename(tmpPath, filepath.Join(localDir, safeName)); err != nil {
+				_ = os.Remove(tmpPath)
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save file"})
+				return nil, false
+			}
 		}
-		tmpPath := tmpFile.Name()
-		written, copyErr := io.Copy(tmpFile, part)
-		closeErr := tmpFile.Close()
-		_ = part.Close()
-		if copyErr != nil || closeErr != nil {
-			_ = os.Remove(tmpPath)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to write file"})
-			return nil, false
-		}
-		if err := os.Rename(tmpPath, filepath.Join(destDir, safeName)); err != nil {
-			_ = os.Remove(tmpPath)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save file"})
-			return nil, false
-		}
+
 		uploaded = append(uploaded, FileItem{
 			Name:       safeName,
 			Size:       written,
@@ -476,7 +633,7 @@ func (a *App) saveUploadedFiles(w http.ResponseWriter, r *http.Request, destDir 
 	return uploaded, true
 }
 
-func serveDownload(w http.ResponseWriter, r *http.Request, dir, rawFile string) {
+func serveLocalDownload(w http.ResponseWriter, r *http.Request, dir, rawFile string) {
 	safeName, err := sanitizeName(rawFile)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
@@ -502,31 +659,40 @@ func serveDownload(w http.ResponseWriter, r *http.Request, dir, rawFile string) 
 }
 
 func (a *App) handleAdminUpload(w http.ResponseWriter, r *http.Request) {
-	absDir, _, err := a.resolveFolder(r.URL.Query().Get("path"))
+	storage := parseStorage(r.URL.Query().Get("storage"))
+	clean, err := sanitizeRelPath(r.URL.Query().Get("path"))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
 		return
 	}
-	if err := os.MkdirAll(absDir, 0o755); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "storage unavailable"})
-		return
-	}
-	if uploaded, ok := a.saveUploadedFiles(w, r, absDir); ok {
+	if uploaded, ok := a.saveUploadedFiles(w, r, storage, clean); ok {
 		writeJSON(w, http.StatusCreated, map[string]any{"uploaded": uploaded})
 	}
 }
 
 func (a *App) handleAdminDownload(w http.ResponseWriter, r *http.Request) {
-	absDir, _, err := a.resolveFolder(r.URL.Query().Get("path"))
+	storage := parseStorage(r.URL.Query().Get("storage"))
+	clean, err := sanitizeRelPath(r.URL.Query().Get("path"))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
 		return
 	}
-	serveDownload(w, r, absDir, r.URL.Query().Get("file"))
+	if storage == "sharepoint" {
+		safeName, err := sanitizeName(r.URL.Query().Get("file"))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
+			return
+		}
+		a.sp.DownloadFile(w, clean, safeName)
+		return
+	}
+	absDir, _, _ := a.resolveLocalFolder(clean)
+	serveLocalDownload(w, r, absDir, r.URL.Query().Get("file"))
 }
 
 func (a *App) handleAdminDeleteFile(w http.ResponseWriter, r *http.Request) {
-	absDir, _, err := a.resolveFolder(r.URL.Query().Get("path"))
+	storage := parseStorage(r.URL.Query().Get("storage"))
+	clean, err := sanitizeRelPath(r.URL.Query().Get("path"))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
 		return
@@ -536,6 +702,19 @@ func (a *App) handleAdminDeleteFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
 		return
 	}
+	if storage == "sharepoint" {
+		target := safeName
+		if clean != "" {
+			target = clean + "/" + safeName
+		}
+		if err := a.sp.DeleteItem(target); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"deleted": safeName})
+		return
+	}
+	absDir, _, _ := a.resolveLocalFolder(clean)
 	if err := os.Remove(filepath.Join(absDir, safeName)); err != nil {
 		if os.IsNotExist(err) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "file not found"})
@@ -553,11 +732,12 @@ func (a *App) handleListShares(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
 		return
 	}
+	filterStorage := strings.TrimSpace(r.URL.Query().Get("storage"))
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	out := make([]ShareLink, 0)
 	for _, s := range a.shares {
-		if filterPath == "" || s.Folder == filterPath {
+		if (filterPath == "" || s.Folder == filterPath) && (filterStorage == "" || s.Storage == filterStorage) {
 			out = append(out, s)
 		}
 	}
@@ -567,6 +747,7 @@ func (a *App) handleListShares(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		Storage    string `json:"storage"`
 		Path       string `json:"path"`
 		Permission string `json:"permission"` // "drop" | "edit" | "view"
 		Label      string `json:"label"`
@@ -575,13 +756,9 @@ func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 		return
 	}
-	absDir, clean, err := a.resolveFolder(body.Path)
+	clean, err := sanitizeRelPath(body.Path)
 	if err != nil || clean == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "select a valid folder to share"})
-		return
-	}
-	if stat, err := os.Stat(absDir); err != nil || !stat.IsDir() {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "folder does not exist"})
 		return
 	}
 	perm := strings.ToLower(strings.TrimSpace(body.Permission))
@@ -590,29 +767,100 @@ func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	raw := make([]byte, 12)
-	if _, err := rand.Read(raw); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "token generation failed"})
-		return
+	rawMode := strings.ToLower(strings.TrimSpace(body.Storage))
+	targets := []string{parseStorage(rawMode)}
+	if rawMode == "both" {
+		if !a.sp.IsConfigured() {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "SharePoint is not configured"})
+			return
+		}
+		targets = []string{"local", "sharepoint"}
 	}
-	token := hex.EncodeToString(raw)
-	link := ShareLink{
-		Token:      token,
-		Folder:     clean,
-		Permission: perm,
-		Label:      strings.TrimSpace(body.Label),
-		CreatedAt:  time.Now().UTC().Format(time.RFC3339),
+
+	created := make([]ShareLink, 0, len(targets))
+	spWebURL := ""
+	for _, st := range targets {
+		if st == "sharepoint" {
+			u, err := a.sp.GetWebURL(clean)
+			if err != nil {
+				if rawMode == "both" {
+					// Ensure folder exists on SharePoint when sharing to both
+					parent := ""
+					name := clean
+					if idx := strings.LastIndex(clean, "/"); idx >= 0 {
+						parent = clean[:idx]
+						name = clean[idx+1:]
+					}
+					if cErr := a.sp.CreateFolder(parent, name); cErr != nil {
+						writeJSON(w, http.StatusBadGateway, map[string]string{"error": cErr.Error()})
+						return
+					}
+					u, _ = a.sp.GetWebURL(clean)
+				} else {
+					writeJSON(w, http.StatusNotFound, map[string]string{"error": "SharePoint folder not found"})
+					return
+				}
+			}
+			spWebURL = u
+		} else {
+			absDir, _, _ := a.resolveLocalFolder(clean)
+			if stat, err := os.Stat(absDir); err != nil || !stat.IsDir() {
+				if rawMode == "both" {
+					if mkErr := os.MkdirAll(absDir, 0o755); mkErr != nil {
+						writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create local folder"})
+						return
+					}
+				} else {
+					writeJSON(w, http.StatusNotFound, map[string]string{"error": "folder does not exist"})
+					return
+				}
+			}
+		}
+
+		raw := make([]byte, 12)
+		if _, err := rand.Read(raw); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "token generation failed"})
+			return
+		}
+		token := hex.EncodeToString(raw)
+		link := ShareLink{
+			Token:      token,
+			Storage:    st,
+			Folder:     clean,
+			Permission: perm,
+			Label:      strings.TrimSpace(body.Label),
+			CreatedAt:  time.Now().UTC().Format(time.RFC3339),
+		}
+		created = append(created, link)
 	}
 
 	a.mu.Lock()
-	a.shares[token] = link
+	for _, l := range created {
+		a.shares[l.Token] = l
+	}
 	err = a.saveSharesLocked()
 	a.mu.Unlock()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save share"})
 		return
 	}
-	writeJSON(w, http.StatusCreated, link)
+
+	if rawMode == "both" {
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"shares":         created,
+			"sharepoint_url": spWebURL,
+		})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"token":          created[0].Token,
+		"storage":        created[0].Storage,
+		"folder":         created[0].Folder,
+		"permission":     created[0].Permission,
+		"label":          created[0].Label,
+		"created_at":     created[0].CreatedAt,
+		"sharepoint_url": spWebURL,
+	})
 }
 
 func (a *App) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
@@ -635,41 +883,57 @@ func (a *App) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": token})
 }
 
-func (a *App) lookupShare(token string) (ShareLink, string, bool) {
+func (a *App) lookupShare(token string) (ShareLink, bool) {
 	a.mu.RLock()
 	s, ok := a.shares[token]
 	a.mu.RUnlock()
 	if !ok {
-		return ShareLink{}, "", false
+		return ShareLink{}, false
 	}
-	absDir, _, err := a.resolveFolder(s.Folder)
-	if err != nil {
-		return ShareLink{}, "", false
+	if s.Storage == "" {
+		s.Storage = "local"
 	}
-	if stat, err := os.Stat(absDir); err != nil || !stat.IsDir() {
-		return ShareLink{}, "", false
+	if s.Storage == "local" {
+		absDir, _, err := a.resolveLocalFolder(s.Folder)
+		if err != nil {
+			return ShareLink{}, false
+		}
+		if stat, err := os.Stat(absDir); err != nil || !stat.IsDir() {
+			return ShareLink{}, false
+		}
 	}
-	return s, absDir, true
+	return s, true
 }
 
 func (a *App) handlePublicInfo(w http.ResponseWriter, r *http.Request) {
-	s, absDir, ok := a.lookupShare(r.PathValue("token"))
+	s, ok := a.lookupShare(r.PathValue("token"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found or expired"})
 		return
 	}
 	resp := map[string]any{
 		"folder":     filepath.Base(s.Folder),
+		"storage":    s.Storage,
 		"permission": s.Permission,
 		"label":      s.Label,
 	}
 	if s.Permission == "edit" || s.Permission == "view" {
-		_, files, err := listDirItems(absDir)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to read folder"})
-			return
+		if s.Storage == "sharepoint" {
+			_, files, _, err := a.sp.ListItems(s.Folder)
+			if err != nil {
+				writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed to read SharePoint folder"})
+				return
+			}
+			resp["files"] = files
+		} else {
+			absDir, _, _ := a.resolveLocalFolder(s.Folder)
+			_, files, err := listLocalDirItems(absDir)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to read folder"})
+				return
+			}
+			resp["files"] = files
 		}
-		resp["files"] = files
 	} else {
 		resp["files"] = []FileItem{}
 	}
@@ -677,7 +941,7 @@ func (a *App) handlePublicInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handlePublicUpload(w http.ResponseWriter, r *http.Request) {
-	s, absDir, ok := a.lookupShare(r.PathValue("token"))
+	s, ok := a.lookupShare(r.PathValue("token"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
 		return
@@ -686,13 +950,13 @@ func (a *App) handlePublicUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "uploads are disabled for this link"})
 		return
 	}
-	if uploaded, ok := a.saveUploadedFiles(w, r, absDir); ok {
+	if uploaded, ok := a.saveUploadedFiles(w, r, s.Storage, s.Folder); ok {
 		writeJSON(w, http.StatusCreated, map[string]any{"uploaded": uploaded})
 	}
 }
 
 func (a *App) handlePublicDownload(w http.ResponseWriter, r *http.Request) {
-	s, absDir, ok := a.lookupShare(r.PathValue("token"))
+	s, ok := a.lookupShare(r.PathValue("token"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
 		return
@@ -701,11 +965,21 @@ func (a *App) handlePublicDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "downloads are disabled on this File Drop link"})
 		return
 	}
-	serveDownload(w, r, absDir, r.URL.Query().Get("file"))
+	if s.Storage == "sharepoint" {
+		safeName, err := sanitizeName(r.URL.Query().Get("file"))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
+			return
+		}
+		a.sp.DownloadFile(w, s.Folder, safeName)
+		return
+	}
+	absDir, _, _ := a.resolveLocalFolder(s.Folder)
+	serveLocalDownload(w, r, absDir, r.URL.Query().Get("file"))
 }
 
 func (a *App) handlePublicDelete(w http.ResponseWriter, r *http.Request) {
-	s, absDir, ok := a.lookupShare(r.PathValue("token"))
+	s, ok := a.lookupShare(r.PathValue("token"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
 		return
@@ -719,6 +993,15 @@ func (a *App) handlePublicDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
 		return
 	}
+	if s.Storage == "sharepoint" {
+		if err := a.sp.DeleteItem(s.Folder + "/" + safeName); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"deleted": safeName})
+		return
+	}
+	absDir, _, _ := a.resolveLocalFolder(s.Folder)
 	if err := os.Remove(filepath.Join(absDir, safeName)); err != nil {
 		if os.IsNotExist(err) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "file not found"})

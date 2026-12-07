@@ -14,5 +14,10 @@ services:
       ADMIN_USER: "admin"
       ADMIN_PASS: "admin"
       MAX_UPLOAD_MB: "512"
+      SP_TENANT_ID: "${SP_TENANT_ID:-}"
+      SP_CLIENT_ID: "${SP_CLIENT_ID:-}"
+      SP_CLIENT_SECRET: "${SP_CLIENT_SECRET:-}"
+      SP_DRIVE_ID: "${SP_DRIVE_ID:-}"
+      SP_ROOT_FOLDER_ID: "${SP_ROOT_FOLDER_ID:-}"
     volumes:
       - ./data:/data
