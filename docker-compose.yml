@@ -1,0 +1,18 @@
+services:
+  clouddrive:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: clouddrive:latest
+    container_name: clouddrive-server
+    restart: unless-stopped
+    ports:
+      - "9200:9200"
+    environment:
+      PORT: "9200"
+      DATA_DIR: "/data"
+      ADMIN_USER: "admin"
+      ADMIN_PASS: "admin"
+      MAX_UPLOAD_MB: "512"
+    volumes:
+      - ./data:/data
