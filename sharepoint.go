@@ -207,6 +207,9 @@ func (sp *SharePointClient) ListItems(relPath string) ([]FolderItem, []FileItem,
 	folders := make([]FolderItem, 0)
 	files := make([]FileItem, 0)
 	for _, it := range data.Value {
+		if it.Name == ".clouddrop_shares.json" {
+			continue
+		}
 		if it.Folder != nil {
 			folders = append(folders, FolderItem{Name: it.Name, ModifiedAt: it.LastModifiedDateTime})
 		} else {
@@ -341,4 +344,30 @@ func (sp *SharePointClient) DownloadFile(w http.ResponseWriter, relFolder, fileN
 		w.Header().Set("Content-Type", ct)
 	}
 	_, _ = io.Copy(w, resp.Body)
+}
+
+func (sp *SharePointClient) ReadMetaFile(name string) ([]byte, error) {
+	u := sp.baseItemURL(name) + "/content"
+	resp, err := sp.doGraph(http.MethodGet, u, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("meta read failed (%d)", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+}
+
+func (sp *SharePointClient) WriteMetaFile(name string, data []byte) error {
+	u := sp.baseItemURL(name) + "/content"
+	resp, err := sp.doGraph(http.MethodPut, u, bytes.NewReader(data), "application/json")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("meta write failed (%d)", resp.StatusCode)
+	}
+	return nil
 }

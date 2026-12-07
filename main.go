@@ -62,7 +62,17 @@ type App struct {
 
 func main() {
 	port := getEnv("PORT", "9200")
-	dataDir := getEnv("DATA_DIR", "/data")
+	dataDir := strings.TrimSpace(os.Getenv("DATA_DIR"))
+	if dataDir == "" {
+		if os.Getenv("VERCEL") != "" {
+			dataDir = filepath.Join(os.TempDir(), "clouddrive-data")
+		} else {
+			dataDir = "/data"
+			if err := os.MkdirAll(dataDir, 0o755); err != nil {
+				dataDir = filepath.Join(os.TempDir(), "clouddrive-data")
+			}
+		}
+	}
 	adminUser := getEnv("ADMIN_USER", "admin")
 	adminPass := getEnv("ADMIN_PASS", "admin")
 	maxMB := int64(512)
@@ -73,14 +83,6 @@ func main() {
 	filesRoot := filepath.Join(dataDir, "files")
 	if err := os.MkdirAll(filesRoot, 0o755); err != nil {
 		log.Fatalf("failed to create files root: %v", err)
-	}
-
-	secret := make([]byte, 32)
-	if envSecret := os.Getenv("SESSION_SECRET"); envSecret != "" {
-		sum := sha256.Sum256([]byte(envSecret))
-		secret = sum[:]
-	} else if _, err := rand.Read(secret); err != nil {
-		log.Fatalf("failed to generate session secret: %v", err)
 	}
 
 	spCfg := SharePointConfig{
@@ -99,6 +101,17 @@ func main() {
 			}
 			spCfg = saved
 		}
+	}
+
+	var secret []byte
+	if envSecret := os.Getenv("SESSION_SECRET"); envSecret != "" {
+		sum := sha256.Sum256([]byte(envSecret))
+		secret = sum[:]
+	} else {
+		// Deterministic across serverless instances when env vars are consistent
+		seed := adminUser + ":" + adminPass + ":" + spCfg.ClientSecret + ":" + os.Getenv("VERCEL_PROJECT_ID")
+		sum := sha256.Sum256([]byte(seed))
+		secret = sum[:]
 	}
 
 	app := &App{
@@ -181,21 +194,33 @@ func parseStorage(raw string) string {
 }
 
 func (a *App) loadShares() {
-	b, err := os.ReadFile(a.sharesPath)
-	if err != nil {
-		return
-	}
-	var list []ShareLink
-	if err := json.Unmarshal(b, &list); err != nil {
-		return
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for _, s := range list {
-		if s.Storage == "" {
-			s.Storage = "local"
+	if b, err := os.ReadFile(a.sharesPath); err == nil {
+		var list []ShareLink
+		if json.Unmarshal(b, &list) == nil {
+			a.mu.Lock()
+			for _, s := range list {
+				if s.Storage == "" {
+					s.Storage = "local"
+				}
+				a.shares[s.Token] = s
+			}
+			a.mu.Unlock()
 		}
-		a.shares[s.Token] = s
+	}
+	if a.sp != nil && a.sp.IsConfigured() {
+		if b, err := a.sp.ReadMetaFile(".clouddrop_shares.json"); err == nil {
+			var list []ShareLink
+			if json.Unmarshal(b, &list) == nil {
+				a.mu.Lock()
+				for _, s := range list {
+					if s.Storage == "" {
+						s.Storage = "local"
+					}
+					a.shares[s.Token] = s
+				}
+				a.mu.Unlock()
+			}
+		}
 	}
 }
 
@@ -209,7 +234,13 @@ func (a *App) saveSharesLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(a.sharesPath, b, 0o600)
+	if err := os.WriteFile(a.sharesPath, b, 0o600); err != nil {
+		return err
+	}
+	if a.sp != nil && a.sp.IsConfigured() {
+		_ = a.sp.WriteMetaFile(".clouddrop_shares.json", b)
+	}
+	return nil
 }
 
 func (a *App) checkAdmin(user, pass string) bool {
@@ -887,6 +918,12 @@ func (a *App) lookupShare(token string) (ShareLink, bool) {
 	a.mu.RLock()
 	s, ok := a.shares[token]
 	a.mu.RUnlock()
+	if !ok && a.sp != nil && a.sp.IsConfigured() {
+		a.loadShares()
+		a.mu.RLock()
+		s, ok = a.shares[token]
+		a.mu.RUnlock()
+	}
 	if !ok {
 		return ShareLink{}, false
 	}
