@@ -254,6 +254,21 @@ func (sp *SharePointClient) DeleteItem(relPath string) error {
 	return nil
 }
 
+func (sp *SharePointClient) RenameItem(relPath, newName string) error {
+	u := sp.baseItemURL(relPath)
+	payload, _ := json.Marshal(map[string]string{"name": newName})
+	resp, err := sp.doGraph(http.MethodPatch, u, bytes.NewReader(payload), "application/json")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("SharePoint rename failed (%d): %s", resp.StatusCode, string(b))
+	}
+	return nil
+}
+
 func (sp *SharePointClient) UploadFile(relFolder, fileName string, r io.Reader) (int64, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {

@@ -154,6 +154,7 @@ func main() {
 	mux.HandleFunc("POST /api/upload", app.requireAdmin(app.handleAdminUpload))
 	mux.HandleFunc("GET /api/download", app.requireAdmin(app.handleAdminDownload))
 	mux.HandleFunc("DELETE /api/files", app.requireAdmin(app.handleAdminDeleteFile))
+	mux.HandleFunc("PATCH /api/rename", app.requireAdmin(app.handleAdminRename))
 
 	// Admin public-link management
 	mux.HandleFunc("GET /api/shares", app.requireAdmin(app.handleListShares))
@@ -169,6 +170,7 @@ func main() {
 	mux.HandleFunc("POST /api/public/{token}/upload", app.handlePublicUpload)
 	mux.HandleFunc("GET /api/public/{token}/download", app.handlePublicDownload)
 	mux.HandleFunc("DELETE /api/public/{token}/files", app.handlePublicDelete)
+	mux.HandleFunc("PATCH /api/public/{token}/rename", app.handlePublicRename)
 
 	mux.Handle("GET /", http.FileServer(http.FS(sub)))
 
@@ -1048,6 +1050,150 @@ func (a *App) handlePublicDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": safeName})
+}
+
+func (a *App) handleAdminRename(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Storage string `json:"storage"`
+		Path    string `json:"path"`
+		OldName string `json:"old_name"`
+		NewName string `json:"new_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	storage := parseStorage(body.Storage)
+	parentClean, err := sanitizeRelPath(body.Path)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
+		return
+	}
+	oldSafe, err := sanitizeName(body.OldName)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid old name"})
+		return
+	}
+	newSafe, err := sanitizeName(body.NewName)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid new name"})
+		return
+	}
+	if oldSafe == newSafe {
+		writeJSON(w, http.StatusOK, map[string]string{"name": newSafe})
+		return
+	}
+
+	oldRel := oldSafe
+	newRel := newSafe
+	if parentClean != "" {
+		oldRel = parentClean + "/" + oldSafe
+		newRel = parentClean + "/" + newSafe
+	}
+
+	if storage == "sharepoint" {
+		if err := a.sp.RenameItem(oldRel, newSafe); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+	} else {
+		parentAbs, _, _ := a.resolveLocalFolder(parentClean)
+		oldPath := filepath.Join(parentAbs, oldSafe)
+		newPath := filepath.Join(parentAbs, newSafe)
+		if _, err := os.Stat(newPath); err == nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "an item with that name already exists"})
+			return
+		}
+		if err := os.Rename(oldPath, newPath); err != nil {
+			if os.IsNotExist(err) {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "item not found"})
+				return
+			}
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to rename item"})
+			return
+		}
+	}
+
+	// Update any matching share folder paths
+	a.mu.Lock()
+	changed := false
+	for tok, s := range a.shares {
+		if s.Storage == storage {
+			if s.Folder == oldRel {
+				s.Folder = newRel
+				a.shares[tok] = s
+				changed = true
+			} else if strings.HasPrefix(s.Folder, oldRel+"/") {
+				s.Folder = newRel + strings.TrimPrefix(s.Folder, oldRel)
+				a.shares[tok] = s
+				changed = true
+			}
+		}
+	}
+	if changed {
+		_ = a.saveSharesLocked()
+	}
+	a.mu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]string{"old_name": oldSafe, "new_name": newSafe})
+}
+
+func (a *App) handlePublicRename(w http.ResponseWriter, r *http.Request) {
+	s, ok := a.lookupShare(r.PathValue("token"))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
+		return
+	}
+	if s.Permission != "edit" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "rename requires Upload & Edit permission"})
+		return
+	}
+	var body struct {
+		OldName string `json:"old_name"`
+		NewName string `json:"new_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	oldSafe, err := sanitizeName(body.OldName)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid old name"})
+		return
+	}
+	newSafe, err := sanitizeName(body.NewName)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid new name"})
+		return
+	}
+	if oldSafe == newSafe {
+		writeJSON(w, http.StatusOK, map[string]string{"name": newSafe})
+		return
+	}
+	if s.Storage == "sharepoint" {
+		if err := a.sp.RenameItem(s.Folder+"/"+oldSafe, newSafe); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"old_name": oldSafe, "new_name": newSafe})
+		return
+	}
+	absDir, _, _ := a.resolveLocalFolder(s.Folder)
+	oldPath := filepath.Join(absDir, oldSafe)
+	newPath := filepath.Join(absDir, newSafe)
+	if _, err := os.Stat(newPath); err == nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "a file with that name already exists"})
+		return
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		if os.IsNotExist(err) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "file not found"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to rename file"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"old_name": oldSafe, "new_name": newSafe})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
