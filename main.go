@@ -145,6 +145,7 @@ func main() {
 	// SharePoint config & redirect
 	mux.HandleFunc("GET /api/sharepoint/config", app.requireAdmin(app.handleGetSPConfig))
 	mux.HandleFunc("POST /api/sharepoint/config", app.requireAdmin(app.handleSaveSPConfig))
+	mux.HandleFunc("POST /api/sharepoint/resolve", app.requireAdmin(app.handleResolveSPURL))
 	mux.HandleFunc("GET /api/sharepoint/redirect", app.requireAdmin(app.handleSPRedirect))
 
 	// Admin folder & file routes (supports storage=local|sharepoint)
@@ -410,6 +411,25 @@ func (a *App) handleSaveSPConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, a.sp.ConfigPublic())
+}
+
+func (a *App) handleResolveSPURL(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL          string `json:"url"`
+		TenantID     string `json:"tenant_id"`
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	res, err := a.sp.ResolveFromURL(body.URL, strings.TrimSpace(body.TenantID), strings.TrimSpace(body.ClientID), strings.TrimSpace(body.ClientSecret))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (a *App) handleSPRedirect(w http.ResponseWriter, r *http.Request) {

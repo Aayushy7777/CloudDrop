@@ -734,18 +734,33 @@
 
   <!-- SharePoint Setup Modal -->
   <div id="spModal" class="modal-backdrop hidden">
-    <div class="modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+    <div class="modal" style="max-width:480px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.9rem;">
         <h3 style="font-size:1rem;">SharePoint Integration</h3>
         <button id="closeSPModal" class="btn btn-outline btn-sm">Close</button>
       </div>
+      <div style="display:flex;gap:0.45rem;align-items:center;margin-bottom:0.85rem;">
+        <select id="spProfileSelect" style="flex:1;padding:0.45rem 0.65rem;border-radius:9px;background:rgba(255,255,255,0.06);border:1px solid var(--border);color:var(--text);font-size:0.82rem;">
+          <option value="">Active Server Config</option>
+        </select>
+        <button id="spNewProfileBtn" type="button" class="btn btn-outline btn-sm">+ New</button>
+        <button id="spDelProfileBtn" type="button" class="btn btn-outline btn-sm" style="color:var(--danger);">Delete</button>
+      </div>
+      <div style="padding:0.75rem;border-radius:11px;background:rgba(255,255,255,0.04);border:1px solid var(--border);margin-bottom:0.9rem;">
+        <label style="display:block;font-size:0.76rem;color:var(--muted);margin-bottom:0.35rem;">Quick Auto-Fill from SharePoint URL</label>
+        <div style="display:flex;gap:0.45rem;">
+          <input id="spQuickUrl" type="url" placeholder="Paste SharePoint folder/site URL..." style="flex:1;padding:0.45rem 0.65rem;border-radius:8px;background:rgba(0,0,0,0.25);border:1px solid var(--border);color:var(--text);font-size:0.8rem;">
+          <button id="spResolveBtn" type="button" class="btn btn-sm">Auto-Fill IDs</button>
+        </div>
+      </div>
       <form id="spForm">
+        <div class="field"><label>Profile Name (optional)</label><input id="spProfileName" type="text" placeholder="e.g. DropBox - Shared Folder"></div>
         <div class="field"><label>Tenant ID</label><input id="spTenant" type="text" required placeholder="xxxxxxxx-xxxx-..."></div>
         <div class="field"><label>Client ID</label><input id="spClient" type="text" required placeholder="xxxxxxxx-xxxx-..."></div>
         <div class="field"><label>Client Secret (leave blank to keep existing)</label><input id="spSecret" type="password" placeholder="••••••••"></div>
         <div class="field"><label>Drive ID</label><input id="spDrive" type="text" required placeholder="b!..."></div>
         <div class="field"><label>Root Folder ID (optional)</label><input id="spRoot" type="text" placeholder="01..."></div>
-        <button class="btn" style="width:100%;" type="submit">Save SharePoint Config</button>
+        <button class="btn" style="width:100%;" type="submit">Save &amp; Connect SharePoint</button>
       </form>
     </div>
   </div>
@@ -1386,8 +1401,28 @@
       else { const err = await res.json().catch(() => ({})); showToast(err.error || 'Failed to create folder', true); }
     });
 
-    // SharePoint Settings
+    // SharePoint Settings & Profiles
+    const spProfilesKey = 'clouddrop_sp_profiles';
+    const getSPProfiles = () => { try { return JSON.parse(localStorage.getItem(spProfilesKey) || '[]'); } catch { return []; } };
+    const saveSPProfiles = (list) => localStorage.setItem(spProfilesKey, JSON.stringify(list));
+
+    function renderSPProfileOptions(selectedId = '') {
+      const sel = document.getElementById('spProfileSelect');
+      const list = getSPProfiles();
+      sel.innerHTML = '<option value="">Active Server Config</option>';
+      list.forEach((p, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = p.name || `SharePoint ${idx + 1}`;
+        if (String(idx) === selectedId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
     async function openSPSettings() {
+      renderSPProfileOptions();
+      document.getElementById('spQuickUrl').value = '';
+      document.getElementById('spProfileName').value = '';
       const res = await fetch('/api/sharepoint/config');
       if (res.ok) {
         const cfg = await res.json();
@@ -1399,28 +1434,99 @@
       }
       spModal.classList.remove('hidden');
     }
+
+    document.getElementById('spProfileSelect').addEventListener('change', (e) => {
+      const idx = e.target.value;
+      if (idx === '') { openSPSettings(); return; }
+      const p = getSPProfiles()[Number(idx)];
+      if (!p) return;
+      document.getElementById('spProfileName').value = p.name || '';
+      document.getElementById('spTenant').value = p.tenant_id || '';
+      document.getElementById('spClient').value = p.client_id || '';
+      document.getElementById('spSecret').value = '';
+      document.getElementById('spDrive').value = p.drive_id || '';
+      document.getElementById('spRoot').value = p.root_folder_id || '';
+    });
+
+    document.getElementById('spNewProfileBtn').addEventListener('click', () => {
+      document.getElementById('spProfileSelect').value = '';
+      document.getElementById('spProfileName').value = '';
+      document.getElementById('spQuickUrl').value = '';
+      document.getElementById('spDrive').value = '';
+      document.getElementById('spRoot').value = '';
+      document.getElementById('spProfileName').focus();
+    });
+
+    document.getElementById('spDelProfileBtn').addEventListener('click', () => {
+      const idx = document.getElementById('spProfileSelect').value;
+      if (idx === '') { showToast('Select a saved profile to delete', true); return; }
+      const list = getSPProfiles();
+      list.splice(Number(idx), 1);
+      saveSPProfiles(list);
+      renderSPProfileOptions();
+      showToast('Profile removed');
+    });
+
+    document.getElementById('spResolveBtn').addEventListener('click', async () => {
+      const url = document.getElementById('spQuickUrl').value.trim();
+      if (!url) { showToast('Paste a SharePoint URL first', true); return; }
+      const btn = document.getElementById('spResolveBtn');
+      btn.disabled = true; btn.textContent = 'Resolving...';
+      try {
+        const res = await fetch('/api/sharepoint/resolve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url,
+            tenant_id: document.getElementById('spTenant').value.trim(),
+            client_id: document.getElementById('spClient').value.trim(),
+            client_secret: document.getElementById('spSecret').value.trim()
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) { showToast(d.error || 'Could not resolve SharePoint URL', true); return; }
+        document.getElementById('spDrive').value = d.drive_id || '';
+        document.getElementById('spRoot').value = d.root_folder_id || '';
+        if (!document.getElementById('spProfileName').value.trim()) {
+          document.getElementById('spProfileName').value = [d.site_name, d.folder_name || d.drive_name].filter(Boolean).join(' - ');
+        }
+        showToast('Resolved Drive ID & Root Folder ID');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Auto-Fill IDs';
+      }
+    });
+
     document.getElementById('openSPSetupFromBanner').addEventListener('click', openSPSettings);
     document.getElementById('closeSPModal').addEventListener('click', () => spModal.classList.add('hidden'));
     document.getElementById('spForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const payload = {
+        tenant_id: document.getElementById('spTenant').value.trim(),
+        client_id: document.getElementById('spClient').value.trim(),
+        client_secret: document.getElementById('spSecret').value.trim(),
+        drive_id: document.getElementById('spDrive').value.trim(),
+        root_folder_id: document.getElementById('spRoot').value.trim()
+      };
       const res = await fetch('/api/sharepoint/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tenant_id: document.getElementById('spTenant').value.trim(),
-          client_id: document.getElementById('spClient').value.trim(),
-          client_secret: document.getElementById('spSecret').value.trim(),
-          drive_id: document.getElementById('spDrive').value.trim(),
-          root_folder_id: document.getElementById('spRoot').value.trim()
-        })
+        body: JSON.stringify(payload)
       });
       if (res.ok) {
         const d = await res.json();
+        const profName = document.getElementById('spProfileName').value.trim();
+        if (profName) {
+          const list = getSPProfiles();
+          const idx = list.findIndex(p => p.name === profName);
+          const entry = { name: profName, tenant_id: payload.tenant_id, client_id: payload.client_id, drive_id: payload.drive_id, root_folder_id: payload.root_folder_id };
+          if (idx >= 0) list[idx] = entry; else list.push(entry);
+          saveSPProfiles(list);
+        }
         spConfigured = !!d.configured;
         document.getElementById('spStatusFoot').textContent = spConfigured ? 'SharePoint: Connected' : 'SharePoint: Not set';
         spModal.classList.add('hidden');
         showToast('SharePoint configuration saved');
-        if (activeStorage === 'sharepoint') loadItems();
+        if (activeStorage === 'sharepoint') { currentPath = ''; loadItems(); }
       } else showToast('Failed to save SharePoint config', true);
     });
 

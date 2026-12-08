@@ -70,6 +70,38 @@ func (sp *SharePointClient) UpdateConfig(cfg SharePointConfig) {
 	sp.tokenExpiry = time.Time{}
 }
 
+func (sp *SharePointClient) fetchToken(tenantID, clientID, clientSecret string) (string, int, error) {
+	if tenantID == "" || clientID == "" || clientSecret == "" {
+		return "", 0, errors.New("Tenant ID, Client ID, and Client Secret are required")
+	}
+
+	form := url.Values{}
+	form.Set("client_id", clientID)
+	form.Set("client_secret", clientSecret)
+	form.Set("scope", "https://graph.microsoft.com/.default")
+	form.Set("grant_type", "client_credentials")
+
+	tokenURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/token", url.PathEscape(tenantID))
+	resp, err := sp.httpClient.PostForm(tokenURL, form)
+	if err != nil {
+		return "", 0, err
+	}
+	defer resp.Body.Close()
+
+	var tokResp struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int    `json:"expires_in"`
+		ErrorDesc   string `json:"error_description"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&tokResp); err != nil {
+		return "", 0, err
+	}
+	if resp.StatusCode >= 300 || tokResp.AccessToken == "" {
+		return "", 0, fmt.Errorf("SharePoint auth failed: %s", tokResp.ErrorDesc)
+	}
+	return tokResp.AccessToken, tokResp.ExpiresIn, nil
+}
+
 func (sp *SharePointClient) getToken() (string, error) {
 	sp.mu.Lock()
 	defer sp.mu.Unlock()
@@ -81,36 +113,150 @@ func (sp *SharePointClient) getToken() (string, error) {
 		return sp.accessToken, nil
 	}
 
-	form := url.Values{}
-	form.Set("client_id", sp.cfg.ClientID)
-	form.Set("client_secret", sp.cfg.ClientSecret)
-	form.Set("scope", "https://graph.microsoft.com/.default")
-	form.Set("grant_type", "client_credentials")
-
-	tokenURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/token", url.PathEscape(sp.cfg.TenantID))
-	resp, err := sp.httpClient.PostForm(tokenURL, form)
+	tok, exp, err := sp.fetchToken(sp.cfg.TenantID, sp.cfg.ClientID, sp.cfg.ClientSecret)
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
-
-	var tokResp struct {
-		AccessToken string `json:"access_token"`
-		ExpiresIn   int    `json:"expires_in"`
-		ErrorDesc   string `json:"error_description"`
+	sp.accessToken = tok
+	if exp <= 0 {
+		exp = 3500
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&tokResp); err != nil {
-		return "", err
-	}
-	if resp.StatusCode >= 300 || tokResp.AccessToken == "" {
-		return "", fmt.Errorf("SharePoint auth failed: %s", tokResp.ErrorDesc)
-	}
-	sp.accessToken = tokResp.AccessToken
-	if tokResp.ExpiresIn <= 0 {
-		tokResp.ExpiresIn = 3500
-	}
-	sp.tokenExpiry = time.Now().Add(time.Duration(tokResp.ExpiresIn) * time.Second)
+	sp.tokenExpiry = time.Now().Add(time.Duration(exp) * time.Second)
 	return sp.accessToken, nil
+}
+
+func (sp *SharePointClient) graphGetJSON(tok, rawURL string, out any) error {
+	req, _ := http.NewRequest(http.MethodGet, rawURL, nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := sp.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("Graph API %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+type ResolvedSharePoint struct {
+	SiteID       string `json:"site_id"`
+	SiteName     string `json:"site_name"`
+	DriveID      string `json:"drive_id"`
+	DriveName    string `json:"drive_name"`
+	RootFolderID string `json:"root_folder_id"`
+	FolderName   string `json:"folder_name"`
+}
+
+func (sp *SharePointClient) ResolveFromURL(rawURL, tenantID, clientID, clientSecret string) (*ResolvedSharePoint, error) {
+	sp.mu.Lock()
+	if tenantID == "" {
+		tenantID = sp.cfg.TenantID
+	}
+	if clientID == "" {
+		clientID = sp.cfg.ClientID
+	}
+	if clientSecret == "" {
+		clientSecret = sp.cfg.ClientSecret
+	}
+	sp.mu.Unlock()
+
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Hostname() == "" {
+		return nil, errors.New("invalid SharePoint URL")
+	}
+
+	tok, _, err := sp.fetchToken(tenantID, clientID, clientSecret)
+	if err != nil {
+		return nil, err
+	}
+
+	// Extract /sites/<name> or /teams/<name> if present
+	cleanPath := strings.TrimRight(u.Path, "/")
+	sitePath := ""
+	segs := strings.Split(strings.TrimPrefix(cleanPath, "/"), "/")
+	if len(segs) >= 2 && (segs[0] == "sites" || segs[0] == "teams") {
+		sitePath = "/" + segs[0] + "/" + segs[1]
+	}
+
+	siteAPI := fmt.Sprintf("https://graph.microsoft.com/v1.0/sites/%s", u.Hostname())
+	if sitePath != "" {
+		siteAPI = fmt.Sprintf("https://graph.microsoft.com/v1.0/sites/%s:%s", u.Hostname(), sitePath)
+	}
+	var siteResp struct {
+		ID          string `json:"id"`
+		DisplayName string `json:"displayName"`
+	}
+	if err := sp.graphGetJSON(tok, siteAPI+"?$select=id,displayName", &siteResp); err != nil {
+		return nil, err
+	}
+
+	var drivesResp struct {
+		Value []struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			WebURL string `json:"webUrl"`
+		} `json:"value"`
+	}
+	if err := sp.graphGetJSON(tok, fmt.Sprintf("https://graph.microsoft.com/v1.0/sites/%s/drives?$select=id,name,webUrl", url.PathEscape(siteResp.ID)), &drivesResp); err != nil {
+		return nil, err
+	}
+	if len(drivesResp.Value) == 0 {
+		return nil, errors.New("no document libraries found on this SharePoint site")
+	}
+
+	// Determine target path from ?id=... query parameter or URL path
+	targetServerPath := strings.TrimSpace(u.Query().Get("id"))
+	if targetServerPath == "" {
+		if idx := strings.Index(cleanPath, "/Forms/"); idx >= 0 {
+			targetServerPath = cleanPath[:idx]
+		} else {
+			targetServerPath = cleanPath
+		}
+	}
+	targetServerPath = strings.TrimRight(targetServerPath, "/")
+
+	chosen := drivesResp.Value[0]
+	relFolder := ""
+	for _, d := range drivesResp.Value {
+		du, err := url.Parse(d.WebURL)
+		if err != nil {
+			continue
+		}
+		dPath := strings.TrimRight(du.Path, "/")
+		if dPath != "" && (targetServerPath == dPath || strings.HasPrefix(targetServerPath, dPath+"/")) {
+			chosen = d
+			relFolder = strings.TrimPrefix(strings.TrimPrefix(targetServerPath, dPath), "/")
+			break
+		}
+	}
+
+	out := &ResolvedSharePoint{
+		SiteID:    siteResp.ID,
+		SiteName:  siteResp.DisplayName,
+		DriveID:   chosen.ID,
+		DriveName: chosen.Name,
+	}
+
+	if relFolder != "" {
+		parts := strings.Split(relFolder, "/")
+		for i, p := range parts {
+			parts[i] = url.PathEscape(p)
+		}
+		itemAPI := fmt.Sprintf("https://graph.microsoft.com/v1.0/drives/%s/root:/%s?$select=id,name", url.PathEscape(chosen.ID), strings.Join(parts, "/"))
+		var itemResp struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}
+		if err := sp.graphGetJSON(tok, itemAPI, &itemResp); err != nil {
+			return nil, fmt.Errorf("could not resolve folder %q: %w", relFolder, err)
+		}
+		out.RootFolderID = itemResp.ID
+		out.FolderName = itemResp.Name
+	}
+
+	return out, nil
 }
 
 func (sp *SharePointClient) baseItemURL(relPath string) string {
