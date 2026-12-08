@@ -636,12 +636,12 @@
               <input id="shareLabel" type="text" placeholder="e.g. Client Upload Drop">
             </div>
             <div class="field">
-              <label for="shareClientUser">Client Login ID (required for client access if set)</label>
-              <input id="shareClientUser" type="text" autocomplete="off" placeholder="e.g. client1">
+              <label for="shareClientUser">Client Login ID</label>
+              <input id="shareClientUser" type="text" autocomplete="off" value="client" placeholder="client">
             </div>
             <div class="field">
               <label for="shareClientPass">Client Password</label>
-              <input id="shareClientPass" type="password" autocomplete="new-password" placeholder="Set password to lock link">
+              <input id="shareClientPass" type="password" autocomplete="new-password" value="client" placeholder="client">
             </div>
             <div class="field">
               <label>Permission</label>
@@ -1546,8 +1546,8 @@
       document.getElementById('drawerFolderName').textContent = folderPath;
       document.getElementById('drawerStorageLabel').textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'Local';
       document.getElementById('shareLabel').value = '';
-      document.getElementById('shareClientUser').value = '';
-      document.getElementById('shareClientPass').value = '';
+      document.getElementById('shareClientUser').value = 'client';
+      document.getElementById('shareClientPass').value = 'client';
       const sel = document.getElementById('shareStorageSelect');
       const initialVal = spConfigured ? activeStorage : 'local';
       sel.value = initialVal;

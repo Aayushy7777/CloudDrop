@@ -808,10 +808,20 @@ func hashSharePass(pass string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (a *App) checkShareAuth(r *http.Request, s ShareLink) bool {
-	if s.ClientUser == "" && s.ClientPassHash == "" {
-		return true
+func effectiveShareCreds(s ShareLink) (string, string) {
+	u := strings.TrimSpace(s.ClientUser)
+	h := s.ClientPassHash
+	if u == "" {
+		u = "client"
 	}
+	if h == "" {
+		h = hashSharePass("client")
+	}
+	return u, h
+}
+
+func (a *App) checkShareAuth(r *http.Request, s ShareLink) bool {
+	u, _ := effectiveShareCreds(s)
 	c, err := r.Cookie("clouddrop_share_" + s.Token)
 	if err != nil {
 		return false
@@ -820,7 +830,7 @@ func (a *App) checkShareAuth(r *http.Request, s ShareLink) bool {
 	if !ok {
 		return false
 	}
-	return sub == "share:"+s.Token+":"+s.ClientUser
+	return sub == "share:"+s.Token+":"+u
 }
 
 func (a *App) handlePublicLogin(w http.ResponseWriter, r *http.Request) {
@@ -829,10 +839,7 @@ func (a *App) handlePublicLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
 		return
 	}
-	if s.ClientUser == "" && s.ClientPassHash == "" {
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-		return
-	}
+	expectedUser, expectedHash := effectiveShareCreds(s)
 	var body struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -841,8 +848,8 @@ func (a *App) handlePublicLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 		return
 	}
-	uOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(body.Username)), []byte(s.ClientUser)) == 1
-	pOK := subtle.ConstantTimeCompare([]byte(hashSharePass(body.Password)), []byte(s.ClientPassHash)) == 1
+	uOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(body.Username)), []byte(expectedUser)) == 1
+	pOK := subtle.ConstantTimeCompare([]byte(hashSharePass(body.Password)), []byte(expectedHash)) == 1
 	if !uOK || !pOK {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid login ID or password"})
 		return
@@ -850,7 +857,7 @@ func (a *App) handlePublicLogin(w http.ResponseWriter, r *http.Request) {
 	exp := time.Now().Add(24 * time.Hour).Unix()
 	http.SetCookie(w, &http.Cookie{
 		Name:     "clouddrop_share_" + s.Token,
-		Value:    a.signToken("share:"+s.Token+":"+s.ClientUser, exp),
+		Value:    a.signToken("share:"+s.Token+":"+expectedUser, exp),
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
@@ -874,14 +881,13 @@ func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 	}
 	cUser := strings.TrimSpace(body.ClientUser)
 	cPass := body.ClientPass
-	if (cUser != "" && cPass == "") || (cUser == "" && cPass != "") {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "both client login ID and password are required"})
-		return
+	if cUser == "" {
+		cUser = "client"
 	}
-	cHash := ""
-	if cPass != "" {
-		cHash = hashSharePass(cPass)
+	if cPass == "" {
+		cPass = "client"
 	}
+	cHash := hashSharePass(cPass)
 	clean, err := sanitizeRelPath(body.Path)
 	if err != nil || clean == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "select a valid folder to share"})
