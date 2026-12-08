@@ -435,7 +435,39 @@ func (sp *SharePointClient) GetItemID(relPath string) (string, error) {
 	return it.ID, nil
 }
 
+func (sp *SharePointClient) ensureFolder(relPath string) error {
+	relPath = strings.Trim(relPath, "/")
+	if relPath == "" {
+		return nil
+	}
+	parts := strings.Split(relPath, "/")
+	curr := ""
+	for _, seg := range parts {
+		if seg == "" {
+			continue
+		}
+		parent := curr
+		if curr == "" {
+			curr = seg
+		} else {
+			curr = curr + "/" + seg
+		}
+		if _, err := sp.GetItemID(curr); err != nil {
+			if err := sp.CreateFolder(parent, seg); err != nil {
+				// Ignore conflict if another request created it concurrently
+				if _, verifyErr := sp.GetItemID(curr); verifyErr != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func (sp *SharePointClient) MoveItem(srcRel, destParentRel, newName string) error {
+	if err := sp.ensureFolder(destParentRel); err != nil {
+		return err
+	}
 	destID, err := sp.GetItemID(destParentRel)
 	if err != nil {
 		return err
@@ -460,6 +492,9 @@ func (sp *SharePointClient) MoveItem(srcRel, destParentRel, newName string) erro
 }
 
 func (sp *SharePointClient) CopyItem(srcRel, destParentRel, newName string) error {
+	if err := sp.ensureFolder(destParentRel); err != nil {
+		return err
+	}
 	destID, err := sp.GetItemID(destParentRel)
 	if err != nil {
 		return err
