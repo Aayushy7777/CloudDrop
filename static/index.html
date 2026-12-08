@@ -781,6 +781,20 @@
     <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
   </div>
 
+  <div id="conflictToast" class="progress-bar-toast hidden" style="width:380px;max-width:calc(100vw - 2rem);bottom:1.25rem;left:auto;right:1.25rem;border-color:rgba(248,113,113,0.4);">
+    <div style="display:flex;align-items:flex-start;gap:0.75rem;">
+      <div style="width:22px;height:22px;border-radius:50%;background:var(--danger);color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.78rem;flex-shrink:0;margin-top:2px;">✕</div>
+      <div style="flex:1;font-size:0.83rem;line-height:1.45;color:var(--text);">
+        <div id="conflictMsg"></div>
+        <div style="display:flex;gap:1.1rem;margin-top:0.6rem;">
+          <button id="conflictReplaceBtn" type="button" style="background:none;border:none;color:var(--lilac);font-weight:600;font-size:0.83rem;cursor:pointer;padding:0;">Replace</button>
+          <button id="conflictKeepBtn" type="button" style="background:none;border:none;color:var(--lilac);font-weight:600;font-size:0.83rem;cursor:pointer;padding:0;">Keep both</button>
+        </div>
+      </div>
+      <button id="conflictCloseBtn" type="button" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;line-height:1;padding:0;">✕</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -1804,16 +1818,33 @@
       }
     }
 
-    function uploadFiles(fileList) {
+    let pendingUploadFiles = null;
+    const conflictToast = document.getElementById('conflictToast');
+    document.getElementById('conflictCloseBtn').addEventListener('click', () => {
+      conflictToast.classList.add('hidden');
+      pendingUploadFiles = null;
+    });
+    document.getElementById('conflictReplaceBtn').addEventListener('click', () => {
+      conflictToast.classList.add('hidden');
+      if (pendingUploadFiles) uploadFiles(pendingUploadFiles, 'replace');
+    });
+    document.getElementById('conflictKeepBtn').addEventListener('click', () => {
+      conflictToast.classList.add('hidden');
+      if (pendingUploadFiles) uploadFiles(pendingUploadFiles, 'rename');
+    });
+
+    function uploadFiles(fileList, conflictMode = 'ask') {
       if (!fileList || fileList.length === 0) return;
+      const filesArr = Array.from(fileList);
+      pendingUploadFiles = filesArr;
       const fd = new FormData();
-      for (const f of fileList) fd.append('file', f);
+      for (const f of filesArr) fd.append('file', f);
       progressToast.classList.remove('hidden');
       progressBar.style.width = '0%';
       progressPct.textContent = '0%';
 
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', `/api/upload?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}`);
+      xhr.open('POST', `/api/upload?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&conflict=${encodeURIComponent(conflictMode)}`);
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) {
           const pct = Math.round((e.loaded / e.total) * 100);
@@ -1824,8 +1855,18 @@
       xhr.onload = () => {
         progressToast.classList.add('hidden');
         if (xhr.status >= 200 && xhr.status < 300) {
-          showToast(`Uploaded ${fileList.length} file${fileList.length === 1 ? '' : 's'}`);
+          pendingUploadFiles = null;
+          showToast(`Uploaded ${filesArr.length} file${filesArr.length === 1 ? '' : 's'}`);
           loadItems();
+        } else if (xhr.status === 409) {
+          let d = {};
+          try { d = JSON.parse(xhr.responseText); } catch {}
+          if (d.conflict) {
+            document.getElementById('conflictMsg').innerHTML = `A file with this name already exists so we couldn't upload <strong>${escHTML(d.file || 'this file')}</strong>. Add it as a new version of the existing file, or keep them both.`;
+            conflictToast.classList.remove('hidden');
+            return;
+          }
+          showToast(d.error || 'Upload conflict', true);
         } else showToast('Upload failed', true);
       };
       xhr.onerror = () => { progressToast.classList.add('hidden'); showToast('Upload failed', true); };

@@ -650,7 +650,12 @@ func (a *App) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parentAbs, _, _ := a.resolveLocalFolder(parentClean)
-	if err := os.MkdirAll(filepath.Join(parentAbs, folderName), 0o755); err != nil {
+	targetDir := filepath.Join(parentAbs, folderName)
+	if _, err := os.Stat(targetDir); err == nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "A folder with this name already exists"})
+		return
+	}
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create folder"})
 		return
 	}
@@ -689,7 +694,26 @@ func (a *App) handleDeleteFolder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": clean})
 }
 
+func nextUniqueFileName(name string, exists func(string) bool) string {
+	if !exists(name) {
+		return name
+	}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for i := 1; i < 1000; i++ {
+		cand := stem + " (" + strconv.Itoa(i) + ")" + ext
+		if !exists(cand) {
+			return cand
+		}
+	}
+	return stem + "-" + strconv.FormatInt(time.Now().Unix(), 10) + ext
+}
+
 func (a *App) saveUploadedFiles(w http.ResponseWriter, r *http.Request, storage, relFolder string) ([]FileItem, bool) {
+	conflictMode := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("conflict")))
+	if conflictMode == "" {
+		conflictMode = "ask"
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, a.maxUploadMB<<20)
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -729,6 +753,34 @@ func (a *App) saveUploadedFiles(w http.ResponseWriter, r *http.Request, storage,
 			_ = part.Close()
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
 			return nil, false
+		}
+
+		itemExists := func(cand string) bool {
+			if storage == "sharepoint" {
+				tRel := cand
+				if strings.Trim(relFolder, "/") != "" {
+					tRel = strings.Trim(relFolder, "/") + "/" + cand
+				}
+				_, idErr := a.sp.GetItemID(tRel)
+				return idErr == nil
+			}
+			_, stErr := os.Stat(filepath.Join(localDir, cand))
+			return stErr == nil
+		}
+
+		if itemExists(safeName) {
+			if conflictMode == "ask" {
+				_ = part.Close()
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":    "A file with this name already exists.",
+					"conflict": true,
+					"file":     safeName,
+				})
+				return nil, false
+			}
+			if conflictMode == "rename" {
+				safeName = nextUniqueFileName(safeName, itemExists)
+			}
 		}
 
 		var written int64
