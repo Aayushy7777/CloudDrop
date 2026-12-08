@@ -415,6 +415,53 @@
       font-size: 0.68rem; font-weight: 500; padding: 0.1rem 0.42rem; border-radius: 999px;
       background: rgba(255, 255, 255, 0.08); color: var(--muted); margin-left: 0.35rem; vertical-align: middle;
     }
+
+    /* SharePoint-style Move/Copy Picker Modal */
+    .mc-modal {
+      max-width: 820px; width: 95%; padding: 0; overflow: hidden;
+      display: flex; flex-direction: column; height: 540px; max-height: 88vh;
+    }
+    .mc-body { display: flex; flex: 1; min-height: 0; }
+    .mc-side {
+      width: 210px; border-right: 1px solid var(--border); background: rgba(18, 21, 30, 0.72);
+      padding: 0.9rem 0.65rem; display: flex; flex-direction: column; gap: 0.28rem; flex-shrink: 0;
+    }
+    .mc-side-title {
+      font-size: 0.96rem; font-weight: 700; padding: 0.42rem 0.65rem; margin-bottom: 0.35rem;
+      border: 1px solid var(--border-active); border-radius: 9px; background: rgba(255,255,255,0.05);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .mc-side-item {
+      display: flex; align-items: center; gap: 0.6rem; padding: 0.48rem 0.65rem; border-radius: 8px;
+      font-size: 0.84rem; color: var(--muted); cursor: pointer; border: none; background: transparent;
+      text-align: left; width: 100%; transition: all 0.15s var(--ease);
+    }
+    .mc-side-item:hover { background: var(--glass-hover); color: var(--text); }
+    .mc-side-item.active { background: rgba(255, 255, 255, 0.09); color: #fff; font-weight: 600; }
+    .mc-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .mc-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.65rem;
+      padding: 0.75rem 1rem; border-bottom: 1px solid var(--border);
+    }
+    .mc-crumbs { display: flex; align-items: center; gap: 0.35rem; font-size: 0.84rem; flex-wrap: wrap; min-width: 0; }
+    .mc-search {
+      padding: 0.36rem 0.7rem; border-radius: 999px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06); color: var(--text); font-size: 0.8rem; outline: none; width: 175px;
+    }
+    .mc-list { flex: 1; overflow-y: auto; padding: 0.4rem 0.65rem; }
+    .mc-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      padding: 0.52rem 0.65rem; border-radius: 9px; cursor: pointer; transition: background 0.12s var(--ease);
+    }
+    .mc-row:hover { background: var(--glass-hover); }
+    .mc-row.selected { background: rgba(196, 181, 253, 0.14); border: 1px solid rgba(196, 181, 253, 0.35); }
+    .mc-row.disabled { opacity: 0.45; cursor: default; }
+    .mc-row.disabled:hover { background: transparent; }
+    .mc-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      padding: 0.8rem 1rem; border-top: 1px solid var(--border); background: rgba(18, 21, 30, 0.65);
+    }
+    @media (max-width: 640px) { .mc-side { display: none; } }
   </style>
 </head>
 <body>
@@ -675,20 +722,43 @@
     </div>
   </div>
 
-  <!-- Move / Copy Modal -->
+  <!-- Move / Copy Picker Modal -->
   <div id="moveCopyModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:400px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-        <h3 id="moveCopyTitle" style="font-size:1rem;">Move to</h3>
-        <button id="closeMoveCopyModal" class="btn btn-outline btn-sm">Cancel</button>
-      </div>
-      <form id="moveCopyForm">
-        <div class="field">
-          <label for="moveCopyDestInput">Destination Folder Path (blank = root)</label>
-          <input id="moveCopyDestInput" type="text" placeholder="e.g. Client 1 or General">
+    <div class="modal mc-modal">
+      <div class="mc-body">
+        <aside class="mc-side">
+          <div class="mc-side-title"><span id="moveCopyTitle">Move to</span></div>
+          <button type="button" class="mc-side-item active" data-mc-nav="root">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span id="mcRootLabel">My files</span>
+          </button>
+          <button type="button" class="mc-side-item" data-mc-nav="current">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Current location</span>
+          </button>
+          <button type="button" class="mc-side-item" data-mc-nav="favorites">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Favorites</span>
+          </button>
+        </aside>
+        <div class="mc-main">
+          <div class="mc-top">
+            <div id="mcCrumbs" class="mc-crumbs"></div>
+            <div style="display:flex;align-items:center;gap:0.45rem;">
+              <input id="mcSearchInput" class="mc-search" type="search" placeholder="Search in library">
+              <button id="mcNewFolderBtn" type="button" class="btn btn-outline btn-sm">+ New folder</button>
+            </div>
+          </div>
+          <div id="mcList" class="mc-list"></div>
         </div>
-        <button id="moveCopySubmitBtn" class="btn" style="width:100%;" type="submit">Move</button>
-      </form>
+      </div>
+      <div class="mc-foot">
+        <div id="mcDestSummary" style="font-size:0.8rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        <div style="display:flex;gap:0.5rem;flex-shrink:0;">
+          <button id="moveCopySubmitBtn" class="btn btn-sm" type="button">Move here</button>
+          <button id="closeMoveCopyModal" class="btn btn-outline btn-sm" type="button">Cancel</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1061,32 +1131,189 @@
 
     // Move / Copy / Details modals
     const moveCopyModal = document.getElementById('moveCopyModal');
-    let mcMode = 'move', mcSrcPath = '';
-    function openMoveCopyModal(mode, relPath) {
-      mcMode = mode; mcSrcPath = relPath;
-      document.getElementById('moveCopyTitle').textContent = mode === 'move' ? 'Move to' : 'Copy to';
-      document.getElementById('moveCopySubmitBtn').textContent = mode === 'move' ? 'Move' : 'Copy';
-      document.getElementById('moveCopyDestInput').value = currentPath;
-      moveCopyModal.classList.remove('hidden');
-      document.getElementById('moveCopyDestInput').focus();
+    let mcMode = 'move', mcSrcPath = '', mcBrowsePath = '', mcSelectedDest = null, mcViewFavs = false;
+    let mcFolders = [], mcFiles = [];
+
+    function updateMCDestLabel() {
+      const target = mcSelectedDest !== null ? mcSelectedDest : mcBrowsePath;
+      const rootName = activeStorage === 'sharepoint' ? 'SharePoint' : 'Local Drive';
+      const display = target ? `/${target}` : `/${rootName} (Root)`;
+      document.getElementById('mcDestSummary').textContent = `Destination: ${display}`;
+      document.getElementById('moveCopySubmitBtn').textContent = mcMode === 'move' ? 'Move here' : 'Copy here';
     }
-    document.getElementById('closeMoveCopyModal').addEventListener('click', () => moveCopyModal.classList.add('hidden'));
-    document.getElementById('moveCopyForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const destDir = document.getElementById('moveCopyDestInput').value.trim();
-      const endpoint = mcMode === 'move' ? '/api/move' : '/api/copy';
-      const res = await fetch(endpoint, {
+
+    function renderMCCrumbs() {
+      const el = document.getElementById('mcCrumbs');
+      el.innerHTML = '';
+      const rootBtn = document.createElement('button');
+      rootBtn.className = 'crumb-btn';
+      rootBtn.textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'My files';
+      rootBtn.onclick = () => { mcViewFavs = false; loadMCPicker(''); };
+      el.appendChild(rootBtn);
+      if (mcViewFavs) {
+        const sep = document.createElement('span'); sep.textContent = '›'; sep.style.color = 'var(--muted)';
+        const lbl = document.createElement('span'); lbl.className = 'crumb-current'; lbl.textContent = 'Favorites';
+        el.append(sep, lbl);
+        return;
+      }
+      if (mcBrowsePath) {
+        let acc = '';
+        for (const p of mcBrowsePath.split('/')) {
+          acc = acc ? acc + '/' + p : p;
+          const target = acc;
+          const sep = document.createElement('span'); sep.textContent = '›'; sep.style.color = 'var(--muted)';
+          const btn = document.createElement('button'); btn.className = 'crumb-btn'; btn.textContent = p;
+          btn.onclick = () => loadMCPicker(target);
+          el.append(sep, btn);
+        }
+      }
+    }
+
+    function renderMCList() {
+      const listEl = document.getElementById('mcList');
+      const q = document.getElementById('mcSearchInput').value.trim().toLowerCase();
+      const colorsMap = getColors();
+      listEl.innerHTML = '';
+
+      let foldersToShow = mcFolders;
+      let filesToShow = mcFiles;
+      if (mcViewFavs) {
+        foldersToShow = [];
+        filesToShow = [];
+        for (const [key, val] of Object.entries(getFavs())) {
+          const sepIdx = key.indexOf(':');
+          const st = (val && val.storage) || (sepIdx > 0 ? key.slice(0, sepIdx) : 'local');
+          const rel = (val && val.path) || (sepIdx > 0 ? key.slice(sepIdx + 1) : key);
+          const name = (val && val.name) || rel.split('/').pop();
+          const isDir = val && typeof val === 'object' ? !!val.isDir : !name.includes('.');
+          if (st === activeStorage && isDir) foldersToShow.push({ name, _path: rel, modified_at: (val && val.modified_at) || '' });
+        }
+      }
+
+      const filteredFolders = foldersToShow.filter(f => !q || f.name.toLowerCase().includes(q));
+      const filteredFiles = filesToShow.filter(f => !q || f.name.toLowerCase().includes(q));
+
+      if (filteredFolders.length === 0 && filteredFiles.length === 0) {
+        listEl.innerHTML = '<div style="padding:2rem;text-align:center;color:var(--muted);font-size:0.84rem;">No folders here — click "+ New folder" or "Move here" to use this folder.</div>';
+        return;
+      }
+
+      for (const fol of filteredFolders) {
+        const fullPath = fol._path || (mcBrowsePath ? mcBrowsePath + '/' + fol.name : fol.name);
+        const fColor = colorsMap[itemKey(fullPath, activeStorage)] || '#eab308';
+        const row = document.createElement('div');
+        row.className = 'mc-row' + (mcSelectedDest === fullPath ? ' selected' : '');
+        row.innerHTML = `
+          <div style="display:flex;align-items:center;gap:0.65rem;min-width:0;">
+            ${folderSvg(20, fColor)}
+            <span style="font-size:0.86rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHTML(fol.name)}</span>
+          </div>
+          <span style="font-size:0.76rem;color:var(--muted);flex-shrink:0;">${fol.modified_at ? timeAgo(fol.modified_at) : 'Folder'}</span>`;
+        row.onclick = () => {
+          if (mcSelectedDest === fullPath) {
+            mcViewFavs = false;
+            loadMCPicker(fullPath);
+          } else {
+            mcSelectedDest = fullPath;
+            renderMCList();
+            updateMCDestLabel();
+          }
+        };
+        row.ondblclick = () => { mcViewFavs = false; loadMCPicker(fullPath); };
+        listEl.appendChild(row);
+      }
+
+      for (const f of filteredFiles) {
+        const row = document.createElement('div');
+        row.className = 'mc-row disabled';
+        row.innerHTML = `
+          <div style="display:flex;align-items:center;gap:0.65rem;min-width:0;">
+            ${fileSvg(f.name, 18)}
+            <span style="font-size:0.84rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHTML(f.name)}</span>
+          </div>
+          <span style="font-size:0.76rem;color:var(--muted);flex-shrink:0;">${formatBytes(f.size || 0)}</span>`;
+        listEl.appendChild(row);
+      }
+    }
+
+    async function loadMCPicker(relPath) {
+      mcBrowsePath = relPath;
+      mcSelectedDest = null;
+      renderMCCrumbs();
+      updateMCDestLabel();
+      document.getElementById('mcList').innerHTML = '<div style="padding:2rem;text-align:center;color:var(--muted);font-size:0.84rem;">Loading...</div>';
+      const res = await fetch(`/api/items?storage=${activeStorage}&path=${encodeURIComponent(relPath)}`);
+      if (res.ok) {
+        const d = await res.json();
+        mcFolders = d.folders || [];
+        mcFiles = d.files || [];
+      } else {
+        mcFolders = []; mcFiles = [];
+      }
+      renderMCList();
+    }
+
+    function openMoveCopyModal(mode, relPath) {
+      mcMode = mode; mcSrcPath = relPath; mcViewFavs = false;
+      document.getElementById('moveCopyTitle').textContent = mode === 'move' ? 'Move to' : 'Copy to';
+      document.getElementById('mcRootLabel').textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'My files';
+      document.getElementById('mcSearchInput').value = '';
+      document.querySelectorAll('.mc-side-item').forEach(b => b.classList.toggle('active', b.dataset.mcNav === 'current'));
+      moveCopyModal.classList.remove('hidden');
+      loadMCPicker(currentPath);
+    }
+
+    document.querySelectorAll('.mc-side-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mc-side-item').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const nav = btn.dataset.mcNav;
+        if (nav === 'root') { mcViewFavs = false; loadMCPicker(''); }
+        else if (nav === 'current') { mcViewFavs = false; loadMCPicker(currentPath); }
+        else if (nav === 'favorites') { mcViewFavs = true; mcSelectedDest = null; renderMCCrumbs(); renderMCList(); updateMCDestLabel(); }
+      });
+    });
+
+    document.getElementById('mcSearchInput').addEventListener('input', renderMCList);
+    document.getElementById('mcNewFolderBtn').addEventListener('click', async () => {
+      const name = prompt('New folder name:');
+      if (!name || !name.trim()) return;
+      const res = await fetch('/api/folders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storage: activeStorage, src_path: mcSrcPath, dest_dir: destDir })
+        body: JSON.stringify({ storage: activeStorage, path: mcBrowsePath, name: name.trim() })
       });
       if (res.ok) {
-        moveCopyModal.classList.add('hidden');
-        showToast(mcMode === 'move' ? 'Moved item' : 'Copied item');
-        loadItems();
+        showToast(`Created "${name.trim()}"`);
+        await loadMCPicker(mcBrowsePath);
       } else {
         const err = await res.json().catch(() => ({}));
-        showToast(err.error || 'Operation failed', true);
+        showToast(err.error || 'Failed to create folder', true);
+      }
+    });
+
+    document.getElementById('closeMoveCopyModal').addEventListener('click', () => moveCopyModal.classList.add('hidden'));
+    document.getElementById('moveCopySubmitBtn').addEventListener('click', async () => {
+      const destDir = mcSelectedDest !== null ? mcSelectedDest : mcBrowsePath;
+      const endpoint = mcMode === 'move' ? '/api/move' : '/api/copy';
+      const btn = document.getElementById('moveCopySubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ storage: activeStorage, src_path: mcSrcPath, dest_dir: destDir })
+        });
+        if (res.ok) {
+          moveCopyModal.classList.add('hidden');
+          showToast(mcMode === 'move' ? 'Moved item' : 'Copied item');
+          loadItems();
+        } else {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.error || 'Operation failed', true);
+        }
+      } finally {
+        btn.disabled = false;
       }
     });
 
