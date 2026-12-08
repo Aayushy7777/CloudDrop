@@ -269,6 +269,81 @@ func (sp *SharePointClient) RenameItem(relPath, newName string) error {
 	return nil
 }
 
+func (sp *SharePointClient) GetItemID(relPath string) (string, error) {
+	u := sp.baseItemURL(relPath) + "?$select=id"
+	resp, err := sp.doGraph(http.MethodGet, u, nil, "")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", fmt.Errorf("SharePoint lookup failed (%d): %s", resp.StatusCode, string(b))
+	}
+	var it struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&it); err != nil {
+		return "", err
+	}
+	return it.ID, nil
+}
+
+func (sp *SharePointClient) MoveItem(srcRel, destParentRel, newName string) error {
+	destID, err := sp.GetItemID(destParentRel)
+	if err != nil {
+		return err
+	}
+	bodyMap := map[string]any{
+		"parentReference": map[string]string{"id": destID},
+	}
+	if newName != "" {
+		bodyMap["name"] = newName
+	}
+	payload, _ := json.Marshal(bodyMap)
+	resp, err := sp.doGraph(http.MethodPatch, sp.baseItemURL(srcRel), bytes.NewReader(payload), "application/json")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("SharePoint move failed (%d): %s", resp.StatusCode, string(b))
+	}
+	return nil
+}
+
+func (sp *SharePointClient) CopyItem(srcRel, destParentRel, newName string) error {
+	destID, err := sp.GetItemID(destParentRel)
+	if err != nil {
+		return err
+	}
+	sp.mu.Lock()
+	driveID := sp.cfg.DriveID
+	sp.mu.Unlock()
+
+	bodyMap := map[string]any{
+		"parentReference": map[string]string{
+			"driveId": driveID,
+			"id":      destID,
+		},
+	}
+	if newName != "" {
+		bodyMap["name"] = newName
+	}
+	payload, _ := json.Marshal(bodyMap)
+	resp, err := sp.doGraph(http.MethodPost, sp.baseItemURL(srcRel)+"/copy", bytes.NewReader(payload), "application/json")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("SharePoint copy failed (%d): %s", resp.StatusCode, string(b))
+	}
+	return nil
+}
+
 func (sp *SharePointClient) UploadFile(relFolder, fileName string, r io.Reader) (int64, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {

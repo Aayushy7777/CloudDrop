@@ -155,6 +155,8 @@ func main() {
 	mux.HandleFunc("GET /api/download", app.requireAdmin(app.handleAdminDownload))
 	mux.HandleFunc("DELETE /api/files", app.requireAdmin(app.handleAdminDeleteFile))
 	mux.HandleFunc("PATCH /api/rename", app.requireAdmin(app.handleAdminRename))
+	mux.HandleFunc("POST /api/move", app.requireAdmin(app.handleAdminMove))
+	mux.HandleFunc("POST /api/copy", app.requireAdmin(app.handleAdminCopy))
 
 	// Admin public-link management
 	mux.HandleFunc("GET /api/shares", app.requireAdmin(app.handleListShares))
@@ -1194,6 +1196,181 @@ func (a *App) handlePublicRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"old_name": oldSafe, "new_name": newSafe})
+}
+
+func copyLocalPath(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return err
+		}
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if err := copyLocalPath(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	_, err = io.Copy(out, in)
+	return err
+}
+
+func (a *App) handleAdminMove(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Storage string `json:"storage"`
+		SrcPath string `json:"src_path"`
+		DestDir string `json:"dest_dir"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	storage := parseStorage(body.Storage)
+	srcClean, err := sanitizeRelPath(body.SrcPath)
+	if err != nil || srcClean == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid source path"})
+		return
+	}
+	destClean, err := sanitizeRelPath(body.DestDir)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid destination folder"})
+		return
+	}
+	if destClean == srcClean || strings.HasPrefix(destClean, srcClean+"/") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cannot move a folder into itself"})
+		return
+	}
+
+	baseName := filepath.Base(filepath.FromSlash(srcClean))
+	newRel := baseName
+	if destClean != "" {
+		newRel = destClean + "/" + baseName
+	}
+	if newRel == srcClean {
+		writeJSON(w, http.StatusOK, map[string]string{"path": newRel})
+		return
+	}
+
+	if storage == "sharepoint" {
+		if err := a.sp.MoveItem(srcClean, destClean, ""); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+	} else {
+		srcAbs, _, _ := a.resolveLocalFolder(srcClean)
+		destDirAbs, _, _ := a.resolveLocalFolder(destClean)
+		if err := os.MkdirAll(destDirAbs, 0o755); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to prepare destination"})
+			return
+		}
+		dstAbs := filepath.Join(destDirAbs, baseName)
+		if _, err := os.Stat(dstAbs); err == nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "item already exists at destination"})
+			return
+		}
+		if err := os.Rename(srcAbs, dstAbs); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to move item"})
+			return
+		}
+	}
+
+	a.mu.Lock()
+	changed := false
+	for tok, s := range a.shares {
+		if s.Storage == storage {
+			if s.Folder == srcClean {
+				s.Folder = newRel
+				a.shares[tok] = s
+				changed = true
+			} else if strings.HasPrefix(s.Folder, srcClean+"/") {
+				s.Folder = newRel + strings.TrimPrefix(s.Folder, srcClean)
+				a.shares[tok] = s
+				changed = true
+			}
+		}
+	}
+	if changed {
+		_ = a.saveSharesLocked()
+	}
+	a.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]string{"path": newRel})
+}
+
+func (a *App) handleAdminCopy(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Storage string `json:"storage"`
+		SrcPath string `json:"src_path"`
+		DestDir string `json:"dest_dir"`
+		NewName string `json:"new_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	storage := parseStorage(body.Storage)
+	srcClean, err := sanitizeRelPath(body.SrcPath)
+	if err != nil || srcClean == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid source path"})
+		return
+	}
+	destClean, err := sanitizeRelPath(body.DestDir)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid destination folder"})
+		return
+	}
+	targetName := filepath.Base(filepath.FromSlash(srcClean))
+	if strings.TrimSpace(body.NewName) != "" {
+		targetName, err = sanitizeName(body.NewName)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid new name"})
+			return
+		}
+	}
+
+	if storage == "sharepoint" {
+		if err := a.sp.CopyItem(srcClean, destClean, targetName); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"name": targetName})
+		return
+	}
+
+	srcAbs, _, _ := a.resolveLocalFolder(srcClean)
+	destDirAbs, _, _ := a.resolveLocalFolder(destClean)
+	if err := os.MkdirAll(destDirAbs, 0o755); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to prepare destination"})
+		return
+	}
+	dstAbs := filepath.Join(destDirAbs, targetName)
+	if _, err := os.Stat(dstAbs); err == nil {
+		ext := filepath.Ext(targetName)
+		stem := strings.TrimSuffix(targetName, ext)
+		targetName = stem + " - Copy" + ext
+		dstAbs = filepath.Join(destDirAbs, targetName)
+	}
+	if err := copyLocalPath(srcAbs, dstAbs); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to copy item"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"name": targetName})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

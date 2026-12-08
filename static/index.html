@@ -383,6 +383,32 @@
     .btn-icon:disabled { opacity: 0.32; cursor: default; pointer-events: none; }
     .sidebar.collapsed { width: 0; padding: 0; border-right: none; overflow: hidden; opacity: 0; }
     .sidebar { transition: width 220ms var(--ease), opacity 180ms var(--ease); }
+
+    /* SharePoint-style Liquid Glass Context Menu */
+    .ctx-menu {
+      position: fixed; min-width: 224px; padding: 0.4rem;
+      background: rgba(28, 32, 44, 0.88);
+      backdrop-filter: blur(28px) saturate(190%); -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid var(--border-active); border-radius: 13px;
+      box-shadow: var(--specular), 0 18px 42px rgba(0, 0, 0, 0.52);
+      z-index: 95; transform-origin: top right; animation: menuMaterialize 150ms var(--ease);
+    }
+    .ctx-item {
+      display: flex; align-items: center; gap: 0.65rem; width: 100%; padding: 0.5rem 0.7rem;
+      border: none; background: transparent; border-radius: 8px; font-size: 0.84rem;
+      color: var(--text); cursor: pointer; text-align: left; transition: background 0.14s var(--ease);
+    }
+    .ctx-item:hover { background: rgba(255, 255, 255, 0.09); }
+    .ctx-item.danger { color: var(--danger); }
+    .ctx-item.danger:hover { background: var(--danger-bg); }
+    .ctx-sep { height: 1px; background: var(--border); margin: 0.3rem 0.4rem; }
+    .ctx-colors { display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.7rem; }
+    .color-dots { display: flex; gap: 6px; }
+    .color-dot {
+      width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.28);
+      cursor: pointer; transition: transform 120ms var(--ease);
+    }
+    .color-dot:hover { transform: scale(1.2); border-color: #fff; }
   </style>
 </head>
 <body>
@@ -479,6 +505,10 @@
           <li class="nav-item" data-nav="shares">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             Shares
+          </li>
+          <li class="nav-item" data-nav="favorites">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            Favorites
           </li>
           <li class="nav-item" data-nav="sp-settings">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -631,6 +661,37 @@
     </div>
   </div>
 
+  <!-- Move / Copy Modal -->
+  <div id="moveCopyModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:400px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <h3 id="moveCopyTitle" style="font-size:1rem;">Move to</h3>
+        <button id="closeMoveCopyModal" class="btn btn-outline btn-sm">Cancel</button>
+      </div>
+      <form id="moveCopyForm">
+        <div class="field">
+          <label for="moveCopyDestInput">Destination Folder Path (blank = root)</label>
+          <input id="moveCopyDestInput" type="text" placeholder="e.g. Client 1 or General">
+        </div>
+        <button id="moveCopySubmitBtn" class="btn" style="width:100%;" type="submit">Move</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Details Modal -->
+  <div id="detailsModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:400px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <h3 style="font-size:1rem;">Details</h3>
+        <button id="closeDetailsModal" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <div id="detailsBody" style="font-size:0.86rem;line-height:1.8;color:var(--muted);"></div>
+    </div>
+  </div>
+
+  <!-- SharePoint-style Context Menu -->
+  <div id="ctxMenu" class="ctx-menu hidden"></div>
+
   <!-- Rename Modal -->
   <div id="renameModal" class="modal-backdrop hidden">
     <div class="modal" style="max-width:380px;">
@@ -718,6 +779,7 @@
     const toastEl = document.getElementById('toast');
 
     let activeStorage = 'local'; // 'local' | 'sharepoint'
+    let onlyFavorites = false;
     let spConfigured = false;
     let currentPath = '';
     let currentFolders = [];
@@ -817,14 +879,21 @@
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
         el.classList.add('active');
         if (nav === 'shares') {
+          onlyFavorites = false;
           document.getElementById('filesTab').classList.add('hidden');
           document.getElementById('sharesTab').classList.remove('hidden');
-          shareDrawer.classList.add('hidden');
+          animateDrawerTo(shareDrawer.offsetWidth || 360);
           loadAllShares();
+        } else if (nav === 'favorites') {
+          onlyFavorites = true;
+          document.getElementById('sharesTab').classList.add('hidden');
+          document.getElementById('filesTab').classList.remove('hidden');
+          renderItems();
         } else {
+          onlyFavorites = false;
           activeStorage = nav;
           currentPath = '';
-          shareDrawer.classList.add('hidden');
+          animateDrawerTo(shareDrawer.offsetWidth || 360);
           document.getElementById('sharesTab').classList.add('hidden');
           document.getElementById('filesTab').classList.remove('hidden');
           document.getElementById('searchScopeLabel').textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'All files';
@@ -893,8 +962,8 @@
       renderItems();
     }
 
-    function folderSvg(size = 20) {
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#eab308" stroke="#ca8a04" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+    function folderSvg(size = 20, color = '#eab308') {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${color}" stroke="${color}" stroke-width="1.4"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
     }
     function fileSvg(name, size = 20) {
       const ext = (name.split('.').pop() || '').toLowerCase();
@@ -909,6 +978,164 @@
     const dlSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
     const trashSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>`;
     const pencilSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+    const dotsSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>`;
+
+    // Favorites & Folder Colors (persisted in localStorage)
+    const favKey = () => 'clouddrop_favs';
+    const colorKey = () => 'clouddrop_colors';
+    const getFavs = () => { try { return JSON.parse(localStorage.getItem(favKey()) || '{}'); } catch { return {}; } };
+    const getColors = () => { try { return JSON.parse(localStorage.getItem(colorKey()) || '{}'); } catch { return {}; } };
+    const itemKey = (rel) => `${activeStorage}:${rel}`;
+    const isFav = (rel) => !!getFavs()[itemKey(rel)];
+    function toggleFav(rel) {
+      const f = getFavs();
+      const k = itemKey(rel);
+      if (f[k]) delete f[k]; else f[k] = true;
+      localStorage.setItem(favKey(), JSON.stringify(f));
+      showToast(f[k] ? 'Added to favorites' : 'Removed from favorites');
+      renderItems();
+    }
+    function setFolderColor(rel, color) {
+      const c = getColors();
+      c[itemKey(rel)] = color;
+      localStorage.setItem(colorKey(), JSON.stringify(c));
+      renderItems();
+    }
+
+    // Move / Copy / Details modals
+    const moveCopyModal = document.getElementById('moveCopyModal');
+    let mcMode = 'move', mcSrcPath = '';
+    function openMoveCopyModal(mode, relPath) {
+      mcMode = mode; mcSrcPath = relPath;
+      document.getElementById('moveCopyTitle').textContent = mode === 'move' ? 'Move to' : 'Copy to';
+      document.getElementById('moveCopySubmitBtn').textContent = mode === 'move' ? 'Move' : 'Copy';
+      document.getElementById('moveCopyDestInput').value = currentPath;
+      moveCopyModal.classList.remove('hidden');
+      document.getElementById('moveCopyDestInput').focus();
+    }
+    document.getElementById('closeMoveCopyModal').addEventListener('click', () => moveCopyModal.classList.add('hidden'));
+    document.getElementById('moveCopyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const destDir = document.getElementById('moveCopyDestInput').value.trim();
+      const endpoint = mcMode === 'move' ? '/api/move' : '/api/copy';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storage: activeStorage, src_path: mcSrcPath, dest_dir: destDir })
+      });
+      if (res.ok) {
+        moveCopyModal.classList.add('hidden');
+        showToast(mcMode === 'move' ? 'Moved item' : 'Copied item');
+        loadItems();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Operation failed', true);
+      }
+    });
+
+    const detailsModal = document.getElementById('detailsModal');
+    document.getElementById('closeDetailsModal').addEventListener('click', () => detailsModal.classList.add('hidden'));
+    function openDetailsModal(item, isDir, relPath) {
+      const rows = [
+        ['Name', item.name],
+        ['Type', isDir ? 'Folder' : 'File'],
+        ['Storage', activeStorage === 'sharepoint' ? 'SharePoint' : 'Local Drive'],
+        ['Path', '/' + relPath],
+        ['Size', isDir ? '—' : formatBytes(item.size)],
+        ['Modified', new Date(item.modified_at).toLocaleString()]
+      ];
+      document.getElementById('detailsBody').innerHTML = rows.map(([k, v]) =>
+        `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:0.35rem 0;"><span>${k}</span><strong style="color:var(--text);word-break:break-all;text-align:right;max-width:65%;">${v}</strong></div>`
+      ).join('');
+      detailsModal.classList.remove('hidden');
+    }
+
+    // SharePoint-style Context Menu
+    const ctxMenu = document.getElementById('ctxMenu');
+    function hideCtxMenu() { ctxMenu.classList.add('hidden'); }
+    document.addEventListener('click', hideCtxMenu);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideCtxMenu(); });
+
+    function openCtxMenu(e, item, isDir, relPath) {
+      e.preventDefault();
+      e.stopPropagation();
+      const fav = isFav(relPath);
+      const dlUrl = `/api/download?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(item.name)}`;
+      const colors = ['#eab308', '#ef4444', '#3b82f6', '#10b981', '#a855f7', '#14b8a6'];
+
+      ctxMenu.innerHTML = '';
+      const addItem = (label, icon, onClick, isDanger = false) => {
+        const b = document.createElement('button');
+        b.className = 'ctx-item' + (isDanger ? ' danger' : '');
+        b.innerHTML = `${icon}<span>${label}</span>`;
+        b.onclick = () => { hideCtxMenu(); onClick(); };
+        ctxMenu.appendChild(b);
+      };
+      const addSep = () => { const d = document.createElement('div'); d.className = 'ctx-sep'; ctxMenu.appendChild(d); };
+
+      if (isDir) {
+        addItem('Share', shareUserSvg, () => openShareDrawer(relPath));
+        addItem('Copy link', linkSvg, async () => {
+          const r = await fetch(`/api/shares?storage=${activeStorage}&path=${encodeURIComponent(relPath)}`);
+          const d = await r.json();
+          if (d.shares && d.shares.length > 0) copyText(shareURL(d.shares[0].token));
+          else openShareDrawer(relPath);
+        });
+        addItem('Manage access', linkSvg, () => openShareDrawer(relPath));
+        addSep();
+      }
+      if (!isDir) {
+        addItem('Download', dlSvg, () => { window.location.href = dlUrl; });
+      }
+      addItem(fav ? 'Remove favorite' : 'Add to favorites', `<svg width="15" height="15" viewBox="0 0 24 24" fill="${fav ? '#eab308' : 'none'}" stroke="#eab308" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`, () => toggleFav(relPath));
+      addItem('Rename', pencilSvg, () => openRenameModal(item.name));
+      addItem('Move to', `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/></svg>`, () => openMoveCopyModal('move', relPath));
+      addItem('Copy to', `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`, () => openMoveCopyModal('copy', relPath));
+      addItem('Duplicate', `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><line x1="15.5" y1="12.5" x2="15.5" y2="18.5"/><line x1="12.5" y1="15.5" x2="18.5" y2="15.5"/></svg>`, async () => {
+        const ext = isDir ? '' : (item.name.includes('.') ? '.' + item.name.split('.').pop() : '');
+        const stem = ext ? item.name.slice(0, -ext.length) : item.name;
+        const r = await fetch('/api/copy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ storage: activeStorage, src_path: relPath, dest_dir: currentPath, new_name: `${stem} - Copy${ext}` })
+        });
+        if (r.ok) { showToast('Duplicated'); loadItems(); }
+      });
+
+      if (isDir) {
+        addSep();
+        const colRow = document.createElement('div');
+        colRow.className = 'ctx-colors';
+        colRow.innerHTML = `<span style="font-size:0.8rem;color:var(--muted);">Folder color</span><div class="color-dots"></div>`;
+        const dots = colRow.querySelector('.color-dots');
+        colors.forEach(c => {
+          const dot = document.createElement('span');
+          dot.className = 'color-dot';
+          dot.style.background = c;
+          dot.onclick = (ev) => { ev.stopPropagation(); setFolderColor(relPath, c); hideCtxMenu(); };
+          dots.appendChild(dot);
+        });
+        ctxMenu.appendChild(colRow);
+      }
+
+      addSep();
+      addItem('Details', `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`, () => openDetailsModal(item, isDir, relPath));
+      addItem('Delete', trashSvg, async () => {
+        if (isDir && !confirm(`Delete folder "${item.name}"?`)) return;
+        const url = isDir
+          ? `/api/folders?storage=${activeStorage}&path=${encodeURIComponent(relPath)}`
+          : `/api/files?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(item.name)}`;
+        const r = await fetch(url, { method: 'DELETE' });
+        if (r.ok) { showToast(`Deleted "${item.name}"`); loadItems(); }
+      }, true);
+
+      ctxMenu.classList.remove('hidden');
+      const rect = ctxMenu.getBoundingClientRect();
+      const x = Math.min(e.clientX, window.innerWidth - rect.width - 12);
+      const y = Math.min(e.clientY, window.innerHeight - rect.height - 12);
+      ctxMenu.style.left = Math.max(8, x) + 'px';
+      ctxMenu.style.top = Math.max(8, y) + 'px';
+    }
 
     // History + Window controls
     let pathHistory = [''];
@@ -979,8 +1206,15 @@
 
     function renderItems() {
       const q = searchInput.value.trim().toLowerCase();
-      const folders = currentFolders.filter(f => !q || f.name.toLowerCase().includes(q));
-      const files = currentFiles.filter(f => !q || f.name.toLowerCase().includes(q));
+      const colorsMap = getColors();
+      const folders = currentFolders.filter(f => {
+        const rel = currentPath ? currentPath + '/' + f.name : f.name;
+        return (!q || f.name.toLowerCase().includes(q)) && (!onlyFavorites || isFav(rel));
+      });
+      const files = currentFiles.filter(f => {
+        const rel = currentPath ? currentPath + '/' + f.name : f.name;
+        return (!q || f.name.toLowerCase().includes(q)) && (!onlyFavorites || isFav(rel));
+      });
       const totalBytes = files.reduce((a, f) => a + (f.size || 0), 0);
 
       if (folders.length === 0 && files.length === 0) {
@@ -994,57 +1228,52 @@
 
         for (const fol of folders) {
           const fullPath = currentPath ? currentPath + '/' + fol.name : fol.name;
+          const fColor = colorsMap[itemKey(fullPath)] || '#eab308';
+          const favStar = isFav(fullPath) ? '<span style="color:#eab308;font-size:0.85rem;">★</span>' : '';
           const tr = document.createElement('tr');
+          tr.oncontextmenu = (e) => openCtxMenu(e, fol, true, fullPath);
           tr.innerHTML = `
             <td class="chk-col"><input type="checkbox" class="chk"></td>
-            <td><div class="item-cell">${folderSvg()}</div></td>
+            <td><div class="item-cell">${folderSvg(20, fColor)}</div></td>
             <td class="num-col">—</td>
             <td class="num-col hide-sm">${timeAgo(fol.modified_at)}</td>
             <td class="actions-col"></td>`;
           const link = document.createElement('span');
-          link.className = 'item-link'; link.textContent = fol.name;
+          link.className = 'item-link'; link.innerHTML = fol.name + ' ' + favStar;
           link.onclick = () => navigateTo(fullPath);
           tr.querySelector('.item-cell').appendChild(link);
 
           const act = tr.querySelector('.actions-col');
-          const rBtn = document.createElement('button'); rBtn.className = 'btn-icon'; rBtn.title = 'Rename'; rBtn.innerHTML = pencilSvg;
-          rBtn.onclick = () => openRenameModal(fol.name);
           const sBtn = document.createElement('button'); sBtn.className = 'btn-icon'; sBtn.title = 'Share'; sBtn.innerHTML = shareUserSvg;
           sBtn.onclick = () => openShareDrawer(fullPath);
           const lBtn = document.createElement('button'); lBtn.className = 'btn-icon'; lBtn.title = 'Public Links'; lBtn.innerHTML = linkSvg;
           lBtn.onclick = () => openShareDrawer(fullPath);
-          const dBtn = document.createElement('button'); dBtn.className = 'btn-icon danger'; dBtn.title = 'Delete folder'; dBtn.innerHTML = trashSvg;
-          dBtn.onclick = async () => {
-            if (!confirm(`Delete folder "${fol.name}"?`)) return;
-            const r = await fetch(`/api/folders?storage=${activeStorage}&path=${encodeURIComponent(fullPath)}`, { method: 'DELETE' });
-            if (r.ok) { if (shareTargetFolder === fullPath) animateDrawerTo(shareDrawer.offsetWidth || 360); showToast(`Deleted "${fol.name}"`); loadItems(); }
-          };
-          act.append(rBtn, sBtn, lBtn, dBtn);
+          const mBtn = document.createElement('button'); mBtn.className = 'btn-icon'; mBtn.title = 'More actions'; mBtn.innerHTML = dotsSvg;
+          mBtn.onclick = (e) => openCtxMenu(e, fol, true, fullPath);
+          act.append(sBtn, lBtn, mBtn);
           itemsBody.appendChild(tr);
         }
 
         for (const f of files) {
+          const fullPath = currentPath ? currentPath + '/' + f.name : f.name;
+          const favStar = isFav(fullPath) ? '<span style="color:#eab308;font-size:0.85rem;">★</span>' : '';
           const dlUrl = `/api/download?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`;
           const tr = document.createElement('tr');
+          tr.oncontextmenu = (e) => openCtxMenu(e, f, false, fullPath);
           tr.innerHTML = `
             <td class="chk-col"><input type="checkbox" class="chk"></td>
             <td><div class="item-cell">${fileSvg(f.name)}</div></td>
             <td class="num-col">${formatBytes(f.size)}</td>
             <td class="num-col hide-sm">${timeAgo(f.modified_at)}</td>
             <td class="actions-col"></td>`;
-          const link = document.createElement('a'); link.className = 'item-link'; link.href = dlUrl; link.textContent = f.name;
+          const link = document.createElement('a'); link.className = 'item-link'; link.href = dlUrl; link.innerHTML = f.name + ' ' + favStar;
           tr.querySelector('.item-cell').appendChild(link);
 
           const act = tr.querySelector('.actions-col');
-          const rBtn = document.createElement('button'); rBtn.className = 'btn-icon'; rBtn.title = 'Rename'; rBtn.innerHTML = pencilSvg;
-          rBtn.onclick = () => openRenameModal(f.name);
           const dlBtn = document.createElement('a'); dlBtn.className = 'btn-icon'; dlBtn.title = 'Download'; dlBtn.href = dlUrl; dlBtn.innerHTML = dlSvg;
-          const dBtn = document.createElement('button'); dBtn.className = 'btn-icon danger'; dBtn.title = 'Delete'; dBtn.innerHTML = trashSvg;
-          dBtn.onclick = async () => {
-            const r = await fetch(`/api/files?storage=${activeStorage}&path=${encodeURIComponent(currentPath)}&file=${encodeURIComponent(f.name)}`, { method: 'DELETE' });
-            if (r.ok) { showToast(`Deleted "${f.name}"`); loadItems(); }
-          };
-          act.append(rBtn, dlBtn, dBtn);
+          const mBtn = document.createElement('button'); mBtn.className = 'btn-icon'; mBtn.title = 'More actions'; mBtn.innerHTML = dotsSvg;
+          mBtn.onclick = (e) => openCtxMenu(e, f, false, fullPath);
+          act.append(dlBtn, mBtn);
           itemsBody.appendChild(tr);
         }
 
