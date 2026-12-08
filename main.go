@@ -38,12 +38,14 @@ type FolderItem struct {
 }
 
 type ShareLink struct {
-	Token      string `json:"token"`
-	Storage    string `json:"storage"`    // "local" | "sharepoint"
-	Folder     string `json:"folder"`     // relative folder path
-	Permission string `json:"permission"` // "drop" | "edit" | "view"
-	Label      string `json:"label"`
-	CreatedAt  string `json:"created_at"`
+	Token          string `json:"token"`
+	Storage        string `json:"storage"`    // "local" | "sharepoint"
+	Folder         string `json:"folder"`     // relative folder path
+	Permission     string `json:"permission"` // "drop" | "edit" | "view"
+	Label          string `json:"label"`
+	ClientUser     string `json:"client_user,omitempty"`
+	ClientPassHash string `json:"client_pass_hash,omitempty"`
+	CreatedAt      string `json:"created_at"`
 }
 
 type App struct {
@@ -169,6 +171,7 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(sharePageBytes)
 	})
+	mux.HandleFunc("POST /api/public/{token}/login", app.handlePublicLogin)
 	mux.HandleFunc("GET /api/public/{token}", app.handlePublicInfo)
 	mux.HandleFunc("POST /api/public/{token}/upload", app.handlePublicUpload)
 	mux.HandleFunc("GET /api/public/{token}/download", app.handlePublicDownload)
@@ -800,16 +803,84 @@ func (a *App) handleListShares(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"shares": out})
 }
 
+func hashSharePass(pass string) string {
+	sum := sha256.Sum256([]byte(pass))
+	return hex.EncodeToString(sum[:])
+}
+
+func (a *App) checkShareAuth(r *http.Request, s ShareLink) bool {
+	if s.ClientUser == "" && s.ClientPassHash == "" {
+		return true
+	}
+	c, err := r.Cookie("clouddrop_share_" + s.Token)
+	if err != nil {
+		return false
+	}
+	sub, ok := a.verifyToken(c.Value)
+	if !ok {
+		return false
+	}
+	return sub == "share:"+s.Token+":"+s.ClientUser
+}
+
+func (a *App) handlePublicLogin(w http.ResponseWriter, r *http.Request) {
+	s, ok := a.lookupShare(r.PathValue("token"))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
+		return
+	}
+	if s.ClientUser == "" && s.ClientPassHash == "" {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	uOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(body.Username)), []byte(s.ClientUser)) == 1
+	pOK := subtle.ConstantTimeCompare([]byte(hashSharePass(body.Password)), []byte(s.ClientPassHash)) == 1
+	if !uOK || !pOK {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid login ID or password"})
+		return
+	}
+	exp := time.Now().Add(24 * time.Hour).Unix()
+	http.SetCookie(w, &http.Cookie{
+		Name:     "clouddrop_share_" + s.Token,
+		Value:    a.signToken("share:"+s.Token+":"+s.ClientUser, exp),
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   86400,
+	})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Storage    string `json:"storage"`
 		Path       string `json:"path"`
 		Permission string `json:"permission"` // "drop" | "edit" | "view"
 		Label      string `json:"label"`
+		ClientUser string `json:"client_user"`
+		ClientPass string `json:"client_pass"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 		return
+	}
+	cUser := strings.TrimSpace(body.ClientUser)
+	cPass := body.ClientPass
+	if (cUser != "" && cPass == "") || (cUser == "" && cPass != "") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "both client login ID and password are required"})
+		return
+	}
+	cHash := ""
+	if cPass != "" {
+		cHash = hashSharePass(cPass)
 	}
 	clean, err := sanitizeRelPath(body.Path)
 	if err != nil || clean == "" {
@@ -879,12 +950,14 @@ func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		}
 		token := hex.EncodeToString(raw)
 		link := ShareLink{
-			Token:      token,
-			Storage:    st,
-			Folder:     clean,
-			Permission: perm,
-			Label:      strings.TrimSpace(body.Label),
-			CreatedAt:  time.Now().UTC().Format(time.RFC3339),
+			Token:          token,
+			Storage:        st,
+			Folder:         clean,
+			Permission:     perm,
+			Label:          strings.TrimSpace(body.Label),
+			ClientUser:     cUser,
+			ClientPassHash: cHash,
+			CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 		}
 		created = append(created, link)
 	}
@@ -972,6 +1045,15 @@ func (a *App) handlePublicInfo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found or expired"})
 		return
 	}
+	if !a.checkShareAuth(r, s) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"error":         "authentication required",
+			"auth_required": true,
+			"folder":        filepath.Base(s.Folder),
+			"label":         s.Label,
+		})
+		return
+	}
 	resp := map[string]any{
 		"folder":     filepath.Base(s.Folder),
 		"storage":    s.Storage,
@@ -1007,6 +1089,10 @@ func (a *App) handlePublicUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
 		return
 	}
+	if !a.checkShareAuth(r, s) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return
+	}
 	if s.Permission != "drop" && s.Permission != "edit" {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "uploads are disabled for this link"})
 		return
@@ -1020,6 +1106,10 @@ func (a *App) handlePublicDownload(w http.ResponseWriter, r *http.Request) {
 	s, ok := a.lookupShare(r.PathValue("token"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
+		return
+	}
+	if !a.checkShareAuth(r, s) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
 		return
 	}
 	if s.Permission != "edit" && s.Permission != "view" {
@@ -1043,6 +1133,10 @@ func (a *App) handlePublicDelete(w http.ResponseWriter, r *http.Request) {
 	s, ok := a.lookupShare(r.PathValue("token"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
+		return
+	}
+	if !a.checkShareAuth(r, s) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
 		return
 	}
 	if s.Permission != "edit" {
@@ -1164,6 +1258,10 @@ func (a *App) handlePublicRename(w http.ResponseWriter, r *http.Request) {
 	s, ok := a.lookupShare(r.PathValue("token"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
+		return
+	}
+	if !a.checkShareAuth(r, s) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
 		return
 	}
 	if s.Permission != "edit" {

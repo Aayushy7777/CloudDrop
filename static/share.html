@@ -220,6 +220,28 @@
     </div>
   </div>
 
+  <div id="shareLoginView" class="err-full hidden">
+    <div class="modal" style="max-width:380px; text-align:left;">
+      <div class="brand-row" style="margin-bottom:0.9rem;">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <div class="brand-name" style="font-size:1.05rem;">Protected Folder</div>
+      </div>
+      <p id="shareLoginDesc" style="color:var(--muted); font-size:0.84rem; margin-bottom:1.1rem;">Enter your client login ID and password to access this folder.</p>
+      <form id="shareLoginForm">
+        <div class="field">
+          <label for="shareLoginUser">Login ID</label>
+          <input id="shareLoginUser" type="text" required autocomplete="username" placeholder="Enter login ID">
+        </div>
+        <div class="field">
+          <label for="shareLoginPass">Password</label>
+          <input id="shareLoginPass" type="password" required autocomplete="current-password" placeholder="••••••">
+        </div>
+        <button class="btn" style="width:100%;" type="submit">Unlock Folder</button>
+        <div id="shareLoginMsg" style="color:var(--danger); font-size:0.82rem; margin-top:0.65rem; min-height:1rem;"></div>
+      </form>
+    </div>
+  </div>
+
   <div id="appView" class="app-shell hidden">
     <header class="topbar">
       <div style="display:flex;align-items:center;">
@@ -432,9 +454,44 @@
       else { const err = await res.json().catch(() => ({})); alert(err.error || 'Rename failed'); }
     });
 
+    const shareLoginView = document.getElementById('shareLoginView');
+
+    document.getElementById('shareLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('shareLoginMsg');
+      msg.textContent = '';
+      const res = await fetch(`/api/public/${encodeURIComponent(token)}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: document.getElementById('shareLoginUser').value.trim(),
+          password: document.getElementById('shareLoginPass').value
+        })
+      });
+      if (res.ok) {
+        shareLoginView.classList.add('hidden');
+        loadShare();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        msg.textContent = err.error || 'Invalid login ID or password';
+      }
+    });
+
     async function loadShare() {
       const res = await fetch('/api/public/' + encodeURIComponent(token));
+      if (res.status === 401) {
+        const d = await res.json().catch(() => ({}));
+        if (d.auth_required) {
+          appView.classList.add('hidden');
+          errorView.classList.add('hidden');
+          const lbl = d.label ? ` (${d.label})` : '';
+          document.getElementById('shareLoginDesc').textContent = `Enter your client login ID and password to access "${d.folder || 'Shared Folder'}"${lbl}.`;
+          shareLoginView.classList.remove('hidden');
+          return;
+        }
+      }
       if (!res.ok) { errorView.classList.remove('hidden'); return; }
+      shareLoginView.classList.add('hidden');
       const d = await res.json();
       permission = d.permission;
       allFiles = d.files || [];
@@ -535,6 +592,7 @@
       };
       xhr.onload = () => {
         progressToast.classList.add('hidden');
+        if (xhr.status === 401) { loadShare(); return; }
         if (xhr.status >= 200 && xhr.status < 300) {
           const res = JSON.parse(xhr.responseText);
           for (const u of (res.uploaded || [])) {

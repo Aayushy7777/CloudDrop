@@ -636,6 +636,14 @@
               <input id="shareLabel" type="text" placeholder="e.g. Client Upload Drop">
             </div>
             <div class="field">
+              <label for="shareClientUser">Client Login ID (required for client access if set)</label>
+              <input id="shareClientUser" type="text" autocomplete="off" placeholder="e.g. client1">
+            </div>
+            <div class="field">
+              <label for="shareClientPass">Client Password</label>
+              <input id="shareClientPass" type="password" autocomplete="new-password" placeholder="Set password to lock link">
+            </div>
+            <div class="field">
               <label>Permission</label>
               <label class="perm-option">
                 <input type="radio" name="perm" value="drop" checked>
@@ -1538,6 +1546,8 @@
       document.getElementById('drawerFolderName').textContent = folderPath;
       document.getElementById('drawerStorageLabel').textContent = activeStorage === 'sharepoint' ? 'SharePoint' : 'Local';
       document.getElementById('shareLabel').value = '';
+      document.getElementById('shareClientUser').value = '';
+      document.getElementById('shareClientPass').value = '';
       const sel = document.getElementById('shareStorageSelect');
       const initialVal = spConfigured ? activeStorage : 'local';
       sel.value = initialVal;
@@ -1699,12 +1709,14 @@
         const stBadge = s.storage === 'sharepoint'
           ? '<span class="badge badge-sp">SharePoint</span>'
           : '<span class="badge">Local</span>';
+        const lockBadge = s.client_user ? `<span class="badge" style="background:rgba(52,211,153,0.16);color:#34d399;">🔒 ${s.client_user}</span>` : '';
         const div = document.createElement('div'); div.className = 'link-card';
         div.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;">
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
               ${stBadge}
               <span class="badge">${PERM_LABELS[s.permission] || s.permission}</span>
+              ${lockBadge}
             </div>
             <button class="btn-icon danger revoke-btn" title="Revoke">${trashSvg}</button>
           </div>
@@ -1733,7 +1745,9 @@
           storage: targetStorage,
           path: shareTargetFolder,
           permission: perm,
-          label: document.getElementById('shareLabel').value.trim()
+          label: document.getElementById('shareLabel').value.trim(),
+          client_user: document.getElementById('shareClientUser').value.trim(),
+          client_pass: document.getElementById('shareClientPass').value
         })
       });
       if (res.ok) {
