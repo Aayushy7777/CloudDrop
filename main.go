@@ -265,7 +265,7 @@ func (a *App) signToken(user string, exp int64) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(payload + "|" + sig))
 }
 
-func (a *App) verifyToken(token string) (string, bool) {
+func (a *App) verifySignedToken(token string) (string, bool) {
 	decoded, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil {
 		return "", false
@@ -276,13 +276,21 @@ func (a *App) verifyToken(token string) (string, bool) {
 	}
 	user, expStr, sig := parts[0], parts[1], parts[2]
 	exp, err := strconv.ParseInt(expStr, 10, 64)
-	if err != nil || time.Now().Unix() > exp || user != a.adminUser {
+	if err != nil || time.Now().Unix() > exp {
 		return "", false
 	}
 	mac := hmac.New(sha256.New, a.sessionSecret)
 	mac.Write([]byte(user + "|" + expStr))
 	expected := hex.EncodeToString(mac.Sum(nil))
 	if subtle.ConstantTimeCompare([]byte(sig), []byte(expected)) != 1 {
+		return "", false
+	}
+	return user, true
+}
+
+func (a *App) verifyToken(token string) (string, bool) {
+	user, ok := a.verifySignedToken(token)
+	if !ok || user != a.adminUser {
 		return "", false
 	}
 	return user, true
@@ -826,7 +834,7 @@ func (a *App) checkShareAuth(r *http.Request, s ShareLink) bool {
 	if err != nil {
 		return false
 	}
-	sub, ok := a.verifyToken(c.Value)
+	sub, ok := a.verifySignedToken(c.Value)
 	if !ok {
 		return false
 	}
