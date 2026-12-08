@@ -45,6 +45,12 @@ func (sp *SharePointClient) IsConfigured() bool {
 	return sp.cfg.TenantID != "" && sp.cfg.ClientID != "" && sp.cfg.ClientSecret != "" && sp.cfg.DriveID != ""
 }
 
+func (sp *SharePointClient) ActiveScope() (string, string) {
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	return sp.cfg.DriveID, sp.cfg.RootFolderID
+}
+
 func (sp *SharePointClient) ConfigPublic() map[string]any {
 	sp.mu.Lock()
 	defer sp.mu.Unlock()
@@ -610,7 +616,8 @@ func (sp *SharePointClient) DownloadFile(w http.ResponseWriter, relFolder, fileN
 		writeJSON(w, resp.StatusCode, map[string]string{"error": "SharePoint download failed"})
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName+`"`)
+	safeHeaderName := strings.NewReplacer(`"`, `_`, "\r", "", "\n", "").Replace(fileName)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+safeHeaderName+`"`)
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}

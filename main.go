@@ -45,7 +45,14 @@ type ShareLink struct {
 	Label          string `json:"label"`
 	ClientUser     string `json:"client_user,omitempty"`
 	ClientPassHash string `json:"client_pass_hash,omitempty"`
+	SPDriveID      string `json:"sp_drive_id,omitempty"`
+	SPRootFolderID string `json:"sp_root_folder_id,omitempty"`
 	CreatedAt      string `json:"created_at"`
+}
+
+type loginAttempt struct {
+	fails   int
+	resetAt time.Time
 }
 
 type App struct {
@@ -58,8 +65,10 @@ type App struct {
 	maxUploadMB   int64
 	sp            *SharePointClient
 
-	mu     sync.RWMutex
-	shares map[string]ShareLink
+	mu       sync.RWMutex
+	shares   map[string]ShareLink
+	rateMu   sync.Mutex
+	attempts map[string]loginAttempt
 }
 
 func main() {
@@ -126,6 +135,7 @@ func main() {
 		maxUploadMB:   maxMB,
 		sp:            NewSharePointClient(spCfg),
 		shares:        make(map[string]ShareLink),
+		attempts:      make(map[string]loginAttempt),
 	}
 	app.loadShares()
 
@@ -182,9 +192,66 @@ func main() {
 
 	addr := ":" + port
 	log.Printf("CloudDrop listening on %s (data=%s, sharepoint=%v)", addr, dataDir, app.sp.IsConfigured())
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	if err := http.ListenAndServe(addr, securityHeaders(mux)); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func clientIPKey(r *http.Request, scope string) string {
+	ip := r.RemoteAddr
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if idx := strings.Index(xff, ","); idx > 0 {
+			ip = strings.TrimSpace(xff[:idx])
+		} else {
+			ip = xff
+		}
+	}
+	return scope + ":" + ip
+}
+
+func (a *App) checkRateLimit(key string) bool {
+	a.rateMu.Lock()
+	defer a.rateMu.Unlock()
+	now := time.Now()
+	att, ok := a.attempts[key]
+	if ok && now.Before(att.resetAt) && att.fails >= 10 {
+		return false
+	}
+	if ok && !now.Before(att.resetAt) {
+		delete(a.attempts, key)
+	}
+	return true
+}
+
+func (a *App) recordLoginFail(key string) {
+	a.rateMu.Lock()
+	defer a.rateMu.Unlock()
+	now := time.Now()
+	att := a.attempts[key]
+	if now.After(att.resetAt) {
+		att = loginAttempt{fails: 0, resetAt: now.Add(5 * time.Minute)}
+	}
+	att.fails++
+	a.attempts[key] = att
+}
+
+func (a *App) clearLoginFail(key string) {
+	a.rateMu.Lock()
+	delete(a.attempts, key)
+	a.rateMu.Unlock()
 }
 
 func getEnv(key, fallback string) string {
@@ -362,6 +429,12 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
+	rlKey := clientIPKey(r, "admin")
+	if !a.checkRateLimit(rlKey) {
+		w.Header().Set("Retry-After", "300")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many login attempts, try again in 5 minutes"})
+		return
+	}
 	var body struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -371,15 +444,18 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.checkAdmin(body.Username, body.Password) {
+		a.recordLoginFail(rlKey)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid username or password"})
 		return
 	}
+	a.clearLoginFail(rlKey)
 	exp := time.Now().Add(24 * time.Hour).Unix()
 	http.SetCookie(w, &http.Cookie{
 		Name:     "clouddrive_session",
 		Value:    a.signToken(body.Username, exp),
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   86400,
 	})
@@ -392,6 +468,7 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	})
@@ -847,6 +924,12 @@ func (a *App) handlePublicLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "public link not found"})
 		return
 	}
+	rlKey := clientIPKey(r, "share:"+s.Token)
+	if !a.checkRateLimit(rlKey) {
+		w.Header().Set("Retry-After", "300")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many login attempts, try again in 5 minutes"})
+		return
+	}
 	expectedUser, expectedHash := effectiveShareCreds(s)
 	var body struct {
 		Username string `json:"username"`
@@ -859,15 +942,18 @@ func (a *App) handlePublicLogin(w http.ResponseWriter, r *http.Request) {
 	uOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(body.Username)), []byte(expectedUser)) == 1
 	pOK := subtle.ConstantTimeCompare([]byte(hashSharePass(body.Password)), []byte(expectedHash)) == 1
 	if !uOK || !pOK {
+		a.recordLoginFail(rlKey)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid login ID or password"})
 		return
 	}
+	a.clearLoginFail(rlKey)
 	exp := time.Now().Add(24 * time.Hour).Unix()
 	http.SetCookie(w, &http.Cookie{
 		Name:     "clouddrop_share_" + s.Token,
 		Value:    a.signToken("share:"+s.Token+":"+expectedUser, exp),
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   86400,
 	})
@@ -963,6 +1049,10 @@ func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		token := hex.EncodeToString(raw)
+		var spDriveID, spRootID string
+		if st == "sharepoint" {
+			spDriveID, spRootID = a.sp.ActiveScope()
+		}
 		link := ShareLink{
 			Token:          token,
 			Storage:        st,
@@ -971,6 +1061,8 @@ func (a *App) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			Label:          strings.TrimSpace(body.Label),
 			ClientUser:     cUser,
 			ClientPassHash: cHash,
+			SPDriveID:      spDriveID,
+			SPRootFolderID: spRootID,
 			CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 		}
 		created = append(created, link)
@@ -1040,6 +1132,15 @@ func (a *App) lookupShare(token string) (ShareLink, bool) {
 	}
 	if s.Storage == "" {
 		s.Storage = "local"
+	}
+	if s.Storage == "sharepoint" {
+		if a.sp == nil || !a.sp.IsConfigured() {
+			return ShareLink{}, false
+		}
+		curDrive, curRoot := a.sp.ActiveScope()
+		if s.SPDriveID != "" && (s.SPDriveID != curDrive || s.SPRootFolderID != curRoot) {
+			return ShareLink{}, false
+		}
 	}
 	if s.Storage == "local" {
 		absDir, _, err := a.resolveLocalFolder(s.Folder)

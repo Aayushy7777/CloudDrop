@@ -827,6 +827,7 @@
       toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
     }
 
+    const escHTML = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function formatBytes(bytes) {
       if (bytes === 0) return '0 B';
       const k = 1024, sizes = ['B', 'kB', 'MB', 'GB'];
@@ -1299,7 +1300,7 @@
             <td class="num-col hide-sm">${fol.modified_at ? timeAgo(fol.modified_at) : '—'}</td>
             <td class="actions-col"></td>`;
           const link = document.createElement('span');
-          link.className = 'item-link'; link.innerHTML = fol.name + ' ' + favStar + stBadge;
+          link.className = 'item-link'; link.innerHTML = escHTML(fol.name) + ' ' + favStar + stBadge;
           link.onclick = () => {
             if (onlyFavorites) {
               onlyFavorites = false;
@@ -1337,7 +1338,7 @@
             <td class="num-col">${f.size ? formatBytes(f.size) : '—'}</td>
             <td class="num-col hide-sm">${f.modified_at ? timeAgo(f.modified_at) : '—'}</td>
             <td class="actions-col"></td>`;
-          const link = document.createElement('a'); link.className = 'item-link'; link.href = dlUrl; link.innerHTML = f.name + ' ' + favStar + stBadge;
+          const link = document.createElement('a'); link.className = 'item-link'; link.href = dlUrl; link.innerHTML = escHTML(f.name) + ' ' + favStar + stBadge;
           tr.querySelector('.item-cell').appendChild(link);
 
           const act = tr.querySelector('.actions-col');
@@ -1709,18 +1710,18 @@
         const stBadge = s.storage === 'sharepoint'
           ? '<span class="badge badge-sp">SharePoint</span>'
           : '<span class="badge">Local</span>';
-        const lockBadge = s.client_user ? `<span class="badge" style="background:rgba(52,211,153,0.16);color:#34d399;">🔒 ${s.client_user}</span>` : '';
+        const lockBadge = s.client_user ? `<span class="badge" style="background:rgba(52,211,153,0.16);color:#34d399;">🔒 ${escHTML(s.client_user)}</span>` : '';
         const div = document.createElement('div'); div.className = 'link-card';
         div.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;">
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
               ${stBadge}
-              <span class="badge">${PERM_LABELS[s.permission] || s.permission}</span>
+              <span class="badge">${escHTML(PERM_LABELS[s.permission] || s.permission)}</span>
               ${lockBadge}
             </div>
             <button class="btn-icon danger revoke-btn" title="Revoke">${trashSvg}</button>
           </div>
-          ${s.label ? `<div style="font-size:0.8rem;font-weight:600;margin-top:0.35rem;">${s.label}</div>` : ''}
+          ${s.label ? `<div style="font-size:0.8rem;font-weight:600;margin-top:0.35rem;">${escHTML(s.label)}</div>` : ''}
           <div class="copy-row">
             <input type="text" readonly value="${url}">
             <button class="btn btn-outline btn-sm copy-btn">Copy</button>

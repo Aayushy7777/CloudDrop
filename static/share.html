@@ -395,6 +395,7 @@
     let allFiles = [];
     let viewMode = 'list';
 
+    const escHTML = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function formatBytes(bytes) {
       if (bytes === 0) return '0 B';
       const k = 1024, sizes = ['B', 'kB', 'MB', 'GB'];
@@ -598,7 +599,7 @@
           for (const u of (res.uploaded || [])) {
             const pill = document.createElement('div');
             pill.className = 'uploaded-pill';
-            pill.innerHTML = `<span>Uploaded <strong>${u.name}</strong></span><span>${formatBytes(u.size)}</span>`;
+            pill.innerHTML = `<span>Uploaded <strong>${escHTML(u.name)}</strong></span><span>${formatBytes(u.size)}</span>`;
             sessionUploads.prepend(pill);
           }
           loadShare();
